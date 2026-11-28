@@ -40,6 +40,8 @@ export const SETTING_SCHEMAS: Record<string, z.ZodType> = {
   'kot.single_ticket': z.boolean(),
   /** Show the Kitchen screen (the board the cooks use). A counter-only restaurant switches it off: the printed ticket is the kitchen. */
   'kitchen.screen_enabled': z.boolean(),
+  /** Recipes: dishes take stock down by themselves when sold. Off (the default): stock is changed by hand (stock in, used, counted). */
+  'stock.recipes': z.boolean(),
   /** Print the receipt by itself after payment. Off when the bill is printed first and then paid. */
   'receipt.print_after_payment': z.boolean(),
   /** The customer menu behind the QR code: off until switched on; a short note for today; the address the QR points to. */

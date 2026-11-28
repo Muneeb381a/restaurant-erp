@@ -977,7 +977,7 @@ export function recordLoss(
   input: {
     ingredientId: string;
     qty: number | string;
-    kind: 'WASTAGE' | 'STAFF_MEAL';
+    kind: 'WASTAGE' | 'STAFF_MEAL' | 'USAGE';
     reasonCode?: string | undefined;
     note?: string | undefined;
   },
@@ -1010,7 +1010,11 @@ export function recordLoss(
     await audit(
       trx,
       a,
-      input.kind === 'WASTAGE' ? 'STOCK_WASTAGE' : 'STOCK_STAFF_MEAL',
+      input.kind === 'WASTAGE'
+        ? 'STOCK_WASTAGE'
+        : input.kind === 'USAGE'
+          ? 'STOCK_USAGE'
+          : 'STOCK_STAFF_MEAL',
       'ingredient',
       ing.id,
       null,

@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { formatRs, ltr } from '../../lib/money';
+import { fromBase } from '../../lib/stock-units';
 import type { AdminMenu, MarginRow, RecipeView } from '../../lib/types';
 import { Icon } from '../../components/Icon';
 import { Dialog, EmptyRow, ErrorText, PageHead } from './ui';
-import { useIngredients } from './StockAdmin';
+import { useIngredients } from './stock/useIngredients';
 
 interface Row {
   variantId: string;
@@ -59,6 +60,29 @@ export function RecipesAdmin() {
   return (
     <div className="max-w-6xl space-y-4 p-4 md:p-6">
       <PageHead title={t('recipePage.title')} hint={t('recipePage.hint')} />
+      <div className="grid grid-cols-3 gap-3">
+        <div className="card p-3">
+          <div className="micro">{t('stockUi.dishes')}</div>
+          <div className="money mt-1 text-xl font-semibold sm:text-2xl">{rows.length}</div>
+        </div>
+        <div className="card p-3">
+          <div className="micro">{t('stockUi.withRecipe')}</div>
+          <div className="money mt-1 text-xl font-semibold text-emerald-700 sm:text-2xl">
+            {rows.length - withoutRecipe}
+          </div>
+        </div>
+        <button
+          className={`card p-3 text-start ${withoutRecipe ? 'ring-2 ring-amber-300' : ''}`}
+          onClick={() => setMissing(!missing)}
+        >
+          <div className="micro">{t('recipePage.noRecipe')}</div>
+          <div
+            className={`money mt-1 text-xl font-semibold sm:text-2xl ${withoutRecipe ? 'text-amber-700' : ''}`}
+          >
+            {withoutRecipe}
+          </div>
+        </button>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-xs">
           <Icon
@@ -149,6 +173,7 @@ export function RecipesAdmin() {
       {editing && (
         <RecipeDialog
           row={editing}
+          copyable={rows.filter((r) => r.costPaisa !== null && r.variantId !== editing.variantId)}
           onClose={() => setEditing(null)}
           onDone={() =>
             void Promise.all(['margins'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
@@ -161,15 +186,19 @@ export function RecipesAdmin() {
 
 function RecipeDialog({
   row,
+  copyable,
   onClose,
   onDone,
 }: {
   row: Row;
+  /** dishes that already have a recipe: their lines can be copied here as a start */
+  copyable: Row[];
   onClose: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
   const ingredients = useIngredients();
+  const byId = new Map((ingredients.data ?? []).map((x) => [x.id, x]));
   const [lines, setLines] = useState<{ ingredientId: string; qty: string }[] | null>(null);
   useQuery({
     queryKey: ['recipe', row.variantId],
@@ -178,7 +207,7 @@ function RecipeDialog({
       const r = await api<RecipeView>(`/variants/${row.variantId}/recipe`);
       setLines(
         r.lines.length
-          ? r.lines.map((l) => ({ ingredientId: l.ingredientId, qty: l.qty }))
+          ? r.lines.map((l) => ({ ingredientId: l.ingredientId, qty: fromBase(l.qty, 1) }))
           : [{ ingredientId: '', qty: '' }],
       );
       return r;
@@ -209,6 +238,36 @@ function RecipeDialog({
         <Loader />
       ) : (
         <div className="space-y-3">
+          {copyable.length > 0 && (
+            <label className="block space-y-1">
+              <span className="label">{t('stockUi.copyFrom')}</span>
+              <select
+                className="input"
+                value=""
+                aria-label={t('stockUi.copyFrom')}
+                onChange={async (e) => {
+                  const from = e.target.value;
+                  if (!from) return;
+                  const r = await api<RecipeView>(`/variants/${from}/recipe`);
+                  if (r.lines.length)
+                    setLines(
+                      r.lines.map((l) => ({
+                        ingredientId: l.ingredientId,
+                        qty: fromBase(l.qty, 1),
+                      })),
+                    );
+                }}
+              >
+                <option value="">{t('stockUi.choose')}</option>
+                {copyable.map((c) => (
+                  <option key={c.variantId} value={c.variantId}>
+                    {c.item}
+                    {c.variant ? ` (${c.variant})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <p className="text-sm text-slate-600">{t('recipePage.lines')}</p>
           {lines.map((l, i) => (
             <div key={i} className="flex items-center gap-2">
@@ -226,12 +285,26 @@ function RecipeDialog({
                 ))}
               </select>
               <input
-                className="input w-28"
+                className="input w-24"
                 inputMode="decimal"
                 value={l.qty}
-                onChange={(e) => patch(i, { qty: e.target.value })}
+                onChange={(e) => patch(i, { qty: e.target.value.replace(/[^\d.]/g, '') })}
                 aria-label={`${t('recipePage.qty')} ${i + 1}`}
               />
+              <span className="w-9 text-sm text-slate-600">
+                {byId.get(l.ingredientId)?.baseUom ?? ''}
+              </span>
+              <span className="money w-20 text-end text-sm text-slate-600">
+                {byId.get(l.ingredientId) && Number(l.qty) > 0
+                  ? ltr(
+                      formatRs(
+                        Math.round(
+                          Number(l.qty) * Number(byId.get(l.ingredientId)!.avgCostPerBase),
+                        ),
+                      ),
+                    )
+                  : ''}
+              </span>
               <button
                 className="btn-secondary"
                 onClick={() => setLines(lines.filter((_, k) => k !== i))}
@@ -247,6 +320,21 @@ function RecipeDialog({
           >
             + {t('recipePage.addLine')}
           </button>
+          <div className="flex items-baseline justify-between rounded-xl bg-slate-50 p-3">
+            <span className="text-sm text-slate-600">{t('stockUi.recipeCost')}</span>
+            <span className="money text-lg font-semibold" data-testid="recipe-live-cost">
+              {ltr(
+                formatRs(
+                  lines.reduce((n, l) => {
+                    const ing = byId.get(l.ingredientId);
+                    return ing && Number(l.qty) > 0
+                      ? n + Math.round(Number(l.qty) * Number(ing.avgCostPerBase))
+                      : n;
+                  }, 0),
+                ),
+              )}
+            </span>
+          </div>
           <ErrorText error={save.error} />
           <button
             className="btn-primary w-full"

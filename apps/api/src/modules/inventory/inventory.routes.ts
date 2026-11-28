@@ -162,7 +162,7 @@ export function inventoryRouter(ctx: AppContext): Router {
         .object({
           ingredientId: z.string().uuid(),
           qty,
-          kind: z.enum(['WASTAGE', 'STAFF_MEAL']).default('WASTAGE'),
+          kind: z.enum(['WASTAGE', 'STAFF_MEAL', 'USAGE']).default('WASTAGE'),
           reasonCode: z.string().trim().max(40).optional(),
           note: z.string().trim().max(300).optional(),
         })

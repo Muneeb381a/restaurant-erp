@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Loader } from '../../components/Loader';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Icon, type IconName } from '../../components/Icon';
-import { can, useMe } from '../../lib/queries';
+import { can, useStockRecipes, useMe } from '../../lib/queries';
 import { mode } from '../../lib/tenant';
 
 /** Which admin sections exist, the permission each needs (the API enforces them too), and their group. */
@@ -32,6 +32,7 @@ export const ADMIN_SECTIONS = [
     label: 'admin.recipes',
     permission: 'stock.manage',
     group: 'admin.groupStock',
+    advanced: true,
   },
   { path: 'costs', label: 'admin.costs', permission: 'expense.manage', group: 'admin.groupStock' },
   { path: 'users', label: 'admin.users', permission: 'user.manage', group: 'admin.groupPeople' },
@@ -112,11 +113,16 @@ const GROUP_ICON: Record<string, IconName> = {
 export function AdminLayout() {
   const { t } = useTranslation();
   const me = useMe();
+  const recipesOn = useStockRecipes();
   const { pathname } = useLocation();
   if (me.isPending) return <Loader />;
   // in the cloud the browser prints (nothing to set up), so the printer screens would only confuse
   const allowed = ADMIN_SECTIONS.filter(
-    (s) => can(me.data, s.permission) && !(s.path === 'printers' && mode.kind === 'tenant'),
+    (s) =>
+      can(me.data, s.permission) &&
+      !(s.path === 'printers' && mode.kind === 'tenant') &&
+      // recipes stay out of the way until the owner turns them on in Settings
+      !('advanced' in s && s.advanced && !recipesOn),
   );
   if (allowed.length === 0) return <Navigate to="/" replace />;
   const groups = [...new Set(allowed.map((s) => s.group))];

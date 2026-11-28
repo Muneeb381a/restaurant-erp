@@ -161,6 +161,9 @@ export const useSettings = () =>
     staleTime: 30_000,
   });
 
+/** true when the owner turned on recipes (dishes take stock down by themselves). Off by default: stock is changed by hand. */
+export const useStockRecipes = (): boolean => useSettings().data?.['stock.recipes'] === true;
+
 /** false when the owner switched the Kitchen screen off (a counter-only restaurant: the printed ticket is the kitchen). */
 export const useKitchenScreen = (): boolean =>
   useSettings().data?.['kitchen.screen_enabled'] !== false;

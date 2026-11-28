@@ -55,7 +55,7 @@ test('a category that still has a dish is deleted by moving the dish out; the di
 test('a supplier can be edited from the purchases screen', async ({ page }) => {
   await loginOwner(page);
   await page.goto('/admin/purchases');
-  await page.getByRole('button', { name: '+', exact: true }).click(); // next to the supplier choice
+  await page.getByRole('button', { name: 'New supplier' }).click();
   await page
     .getByRole('dialog', { name: 'New supplier' })
     .getByLabel('Name')

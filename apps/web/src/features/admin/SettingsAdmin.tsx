@@ -172,6 +172,16 @@ export function SettingsAdmin() {
         </Row>
       </Section>
 
+      <Section icon="box" title={t('stockUi.recipesTitle')} hint={t('stockUi.recipesHint')}>
+        <Row title={t('stockUi.recipesRow')} hint={t('stockUi.recipesRowHint')}>
+          <Toggle
+            on={s['stock.recipes'] === true}
+            label={t('stockUi.recipesRow')}
+            onChange={(v) => setSetting.mutate({ key: 'stock.recipes', value: v })}
+          />
+        </Row>
+      </Section>
+
       <Section icon="receipt" title={t('logo.title')} hint={t('logo.sectionHint')}>
         <LogoControls version={branch.data?.logoVersion ?? null} />
       </Section>

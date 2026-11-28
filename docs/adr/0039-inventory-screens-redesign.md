@@ -1,0 +1,44 @@
+# ADR 0039 - Inventory screens redesigned (no change to the ledger)
+
+Status: accepted
+
+## Context
+The stock ledger, recipes, purchases and stocktake (ADR 0014) work and are tested. The screens did not serve a shop:
+stock was shown in grams and "average cost 180.00", a new ingredient asked for "base units per purchase unit", the
+stocktake was a plain list typed in grams, nothing said what to buy, and nothing warned that dishes without a
+recipe do not take stock down when they sell (the most common reason stock "does not move").
+
+## Decision
+No API, schema or accounting change. The web screens only:
+
+- **Units on screen** (`apps/web/src/lib/stock-units.ts`, unit tested): stock shows as kg / L / pieces (grams below
+  1 kg), prices as Rs per kg / L / piece, and every quantity a person types is in the shop unit (kg, litre, piece,
+  dozen) and converted to stored units (g, ml, pcs) before it is sent. What is stored never changes.
+- **Stock screen:** summary (items, value, low, out), filters (all, needs buying, low, out, category), search, a row per
+  item with a level bar against its warning level, and one-tap *Stock in*, *Waste*, *Edit*. An item opens with its
+  history (what was bought, sold, wasted, corrected).
+- **New item** asks four things: name, how it is bought (weight, volume, piece, dozen), what is on the shelf now with its
+  price, and when to warn. Yield, category and "prepared in-house" are under *More options*.
+- **Stock in:** a purchase of one item from the stock list (the Purchases screen is for several items). Not paid by
+  default, so it stays owed to the supplier unless "Paid now" is switched on (needs `expense.manage`, as before).
+- **Count stock:** a guided count in kg / L / pieces beside the system quantity, the difference and its value, "only
+  different", a summary of what will change before posting. Only counted items change (as before).
+- **Shopping list:** items at or under their warning level, how much brings them back to twice that level (rounded to
+  0.5 kg / 0.5 L / whole pieces), an estimate of the cost, and a copy-to-WhatsApp text.
+- **Recipes:** counts of dishes with and without a recipe, a live ingredient cost while editing, and "start from the
+  recipe of another dish". The stock screen shows a banner when dishes have no recipe.
+- **Purchases:** one screen with line cards and totals, who is owed and how much, pay a supplier.
+
+## Not changed
+Selling below zero stock is still allowed; credit notes still do not restock; consumption is still theoretical (recipes)
+with the stocktake as the correction. Barcode, purchase orders, expiry and multi-branch transfers remain out of scope.
+
+## Addendum: simple by default, recipes optional
+A shop that has not written recipes did not need the recipe warnings and screens, and found them confusing.
+- Setting `stock.recipes` (default off, Settings, "Use recipes"). Off: the Recipes screen, the "dishes without a
+  recipe" note, and the usable % / "prepared in-house" questions are not shown. On: all of them, as before.
+  Suppliers and Purchases are always shown (that is where stock comes from).
+- Stock is then changed by hand: Stock in (a price left empty uses the last price), Use / waste, and Count stock.
+- New movement kind `USAGE` ("used in the kitchen", migration phase2 0007, audit `STOCK_USAGE`): it only removes stock,
+  needs no reason and is not wastage, so it never shows as a loss in the wastage and staff-meal reports. The
+  append-only ledger and its sign trigger are unchanged apart from listing the new kind.

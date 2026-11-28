@@ -470,6 +470,45 @@ describe('wastage, staff meals and prep batches', () => {
     ).toBe(403);
   });
 
+  it('"used in the kitchen" takes stock out by hand: no reason, not wastage, audited', async () => {
+    await purchase({ lines: [{ ingredientId: ING.mutton, qty: 10, unitCostPaisa: 180000 }] });
+    const before = await onHand(ING.mutton!);
+    const wasteBefore = (await audit('STOCK_WASTAGE')).length;
+    const ok = await api(store)
+      .post('/inventory/wastage', { ingredientId: ING.mutton, qty: 2000, kind: 'USAGE' })
+      .set('Idempotency-Key', key());
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    expect(await onHand(ING.mutton!)).toBe(before - 2000);
+    expect((await audit('STOCK_USAGE')).length).toBe(1);
+    expect((await audit('STOCK_WASTAGE')).length).toBe(wasteBefore); // it is not a loss
+    const row = await t.kdb
+      .selectFrom('stock_movements')
+      .select('kind')
+      .where('ingredient_id', '=', ING.mutton!)
+      .orderBy('id', 'desc')
+      .executeTakeFirstOrThrow();
+    expect(row.kind).toBe('USAGE');
+    // like a sale it can only remove stock
+    await expect(
+      t.kdb
+        .insertInto('stock_movements')
+        .values({
+          branch_id: (
+            await t.kdb
+              .selectFrom('ingredients')
+              .select('branch_id')
+              .where('id', '=', ING.mutton!)
+              .executeTakeFirstOrThrow()
+          ).branch_id,
+          ingredient_id: ING.mutton!,
+          kind: 'USAGE',
+          qty_base: '5',
+          created_by: (await t.kdb.selectFrom('users').select('id').executeTakeFirstOrThrow()).id,
+        })
+        .execute(),
+    ).rejects.toThrow(/must remove stock/);
+  });
+
   it('a prep batch turns raw ingredients into a prepared one and carries the cost', async () => {
     expect(
       (
