@@ -256,6 +256,11 @@ html[lang='ur'] body {
     @apply bg-white text-slate-900 shadow-sm hover:bg-white;
   }
 
+  /* a segmented choice whose selected side is clearly filled (the stock dialogs) */
+  .seg-strong .seg-item[aria-pressed='true'] {
+    @apply bg-emerald-700 text-white shadow-sm hover:bg-emerald-700;
+  }
+
   /* ── page furniture */
   .page-title {
     @apply text-2xl font-semibold tracking-tight text-slate-900;

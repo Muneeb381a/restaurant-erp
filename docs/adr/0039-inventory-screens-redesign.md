@@ -92,3 +92,14 @@ Supplier payments could already be any size, but nothing showed the account. Now
 - A payment keeps an optional note (`supplier_payments.note`, still append-only); the audit entry stays as it was.
 - The Pay screen offers All / Half / the oldest bill, or a typed amount, shows what is still owed after the payment, and refuses
   more than is owed (`SUPPLIER_OVERPAYMENT`). Tapping a supplier's name opens its account.
+
+## Addendum: count and price per single unit; drop-downs; a cleaner form (migration phase2 0012)
+Pricing a carton of bottles was the confusing part. An item is now counted and priced per SINGLE unit (a bottle, a kg, a packet);
+a carton is only a helper (`bulk_label`, `bulk_size`) to type how much came in ("3 cartons" = 18 bottles). Existing items counted in
+pieces but priced per carton were converted by the migration (price divided by the carton size, the carton kept as the helper).
+- Stock shows "72 bottles" with "3 cartons" under it; the price is "Rs 90 / bottle". Stock in, Use / waste and Count take the quantity in
+  the unit, the carton, or g/ml.
+- Item choice is a searchable drop-down grouped by category with stock and price per line (`ItemPicker`); the name of a new item is a
+  drop-down of the common items (`NameCombobox`) that fills the form. A label must not wrap these lists (a click inside a label is a
+  click on its control).
+- The dialogs use plain cards (what it is, price and stock), two columns, standard controls and a clearly filled selected state.

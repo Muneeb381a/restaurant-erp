@@ -89,6 +89,9 @@ const presentIngredient = (i: Awaited<ReturnType<typeof requireIngredient>>, onH
   nameUr: i.name_ur,
   category: i.category,
   categoryId: i.category_id,
+  /** A bulk pack used to type how much came in (a carton of 24 bottles); the item itself is counted and priced per unit. */
+  bulkLabel: i.bulk_label,
+  bulkSize: i.bulk_size,
   baseUom: i.base_uom,
   purchaseUom: i.purchase_uom,
   purchaseToBase: i.purchase_to_base,
@@ -153,6 +156,24 @@ export interface IngredientInput {
   openingCostPaisaPerPurchase?: number | undefined;
   /** The price of one shop unit (kg, packet ...); kept even with no opening stock. */
   pricePaisa?: number | undefined;
+  bulkLabel?: string | null | undefined;
+  bulkSize?: number | string | null | undefined;
+}
+
+/** The bulk pack columns (label and size go together, and a pack holds more than one). */
+function bulkColumns(
+  label: string | null | undefined,
+  size: number | string | null | undefined,
+): { bulk_label: string | null; bulk_size: string | null } | Record<string, never> {
+  if (label === undefined && size === undefined) return {};
+  const l = label?.trim() || null;
+  const n = size === null || size === undefined || size === '' ? null : Number(size);
+  if ((l === null) !== (n === null)) throw bad('A bulk pack needs both a name and a size');
+  if (n !== null && !(n > 1)) throw bad('A bulk pack holds more than one');
+  return {
+    bulk_label: l,
+    bulk_size: n === null ? null : formatScaled(parseScaled(String(n), 4), 4),
+  };
 }
 
 /** Two items in use cannot share a name (case and extra spaces ignored); a deleted one frees its name. */
@@ -235,6 +256,7 @@ export function createIngredient(ctx: AppContext, a: Actor, input: IngredientInp
             ? null
             : fromMilli(milli(input.reorderLevel)),
         price_paisa: input.pricePaisa ?? input.openingCostPaisaPerPurchase ?? null,
+        ...bulkColumns(input.bulkLabel, input.bulkSize),
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -325,6 +347,8 @@ export function updateIngredient(
     isActive?: boolean;
     /** Sets the price of one shop unit by hand; what the stock on hand is worth follows. */
     pricePaisa?: number;
+    bulkLabel?: string | null;
+    bulkSize?: number | string | null;
   },
 ) {
   return withTx(ctx.db, async (trx) => {
@@ -351,6 +375,7 @@ export function updateIngredient(
       }),
       ...(patch.yieldBps !== undefined && { yield_bps: patch.yieldBps }),
       ...(patch.isActive !== undefined && { is_active: patch.isActive }),
+      ...bulkColumns(patch.bulkLabel, patch.bulkSize),
       ...(patch.pricePaisa !== undefined && {
         price_paisa: patch.pricePaisa,
         avg_cost_per_base: formatScaled(

@@ -30,7 +30,6 @@ test('simple stock: no recipes screen, no recipe warnings; add, buy, use and cou
   await d.getByLabel('Name', { exact: true }).fill('Basmati rice');
   await d.getByLabel('Opening quantity').fill('20');
   await d.getByLabel('Opening price').fill('300');
-  await d.getByText('More options').click();
   await d.getByLabel('Reorder level').fill('10');
   // no recipe questions (usable %, prepared in-house) while recipes are off
   await expect(d.getByText('Prepared in-house')).toHaveCount(0);
@@ -50,7 +49,8 @@ test('simple stock: no recipes screen, no recipe warnings; add, buy, use and cou
   // used 18 kg in the kitchen: not a loss, and the shelf is now low
   await page.getByRole('button', { name: 'Use / waste' }).click();
   const out = page.getByRole('dialog', { name: 'Use / waste' });
-  await out.getByLabel('Item').selectOption({ label: 'Basmati rice - 25 kg' });
+  await out.getByRole('combobox', { name: 'Item' }).click();
+  await out.getByRole('option', { name: /^Basmati rice/ }).click();
   await out.getByLabel(/Quantity/).fill('18');
   await out.getByRole('button', { name: 'Record' }).click();
   await expect(row).toContainText('7 kg');

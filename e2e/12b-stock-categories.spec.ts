@@ -31,13 +31,15 @@ test('the usual categories are added with one tap, and an item is picked from th
   await page.getByRole('button', { name: /New item/ }).click();
   const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('chicken mas');
-  await d.getByRole('button', { name: 'Chicken masala', exact: true }).click();
+  await d.getByRole('option', { name: /^Chicken masala/ }).click();
   await expect(d.getByLabel('Category').locator('option:checked')).toHaveText('Spices & masala');
-  await expect(d.getByRole('button', { name: /^Pack/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(d.getByRole('button', { name: 'Packet', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(d.getByLabel('Size of a pack')).toHaveValue('200');
   await d.getByLabel('Opening quantity').fill('10'); // packets
   await d.getByLabel('Opening price').fill('150'); // per packet
-  await d.getByText('More options').click();
   await d.getByLabel('Reorder level').fill('4');
   await d.getByRole('button', { name: 'Add item' }).click();
   const masala = page.getByTestId('ingredient-Chicken masala');
@@ -50,13 +52,14 @@ test('the usual categories are added with one tap, and an item is picked from th
   await page.getByRole('button', { name: /New item/ }).click();
   const b = page.getByRole('dialog', { name: 'New item' });
   await b.getByLabel('Name', { exact: true }).fill('cola 1.5');
-  await b.getByRole('button', { name: 'Cola 1.5 L bottle', exact: true }).click();
-  await b.getByLabel('Opening quantity').fill('3'); // cartons of 6
-  await b.getByLabel('Opening price').fill('900'); // per carton
+  await b.getByRole('option', { name: /^Cola 1.5 L bottle/ }).click();
+  await b.getByLabel('Opening quantity').fill('18'); // bottles
+  await b.getByLabel('Opening price').fill('150'); // per bottle
   await b.getByRole('button', { name: 'Add item' }).click();
   const cola = page.getByTestId('ingredient-Cola 1.5 L bottle');
-  await expect(cola).toContainText('3 cartons');
-  await expect(cola).toContainText('18 pcs');
+  await expect(cola).toContainText('18 bottles');
+  await expect(cola).toContainText('3 cartons'); // the carton of 6 is only a helper
+  await expect(cola).toContainText(/Rs 150\D+bottle/); // priced per bottle
 
   // filter by category
   await page.getByRole('button', { name: /^Spices & masala/ }).click();
@@ -80,11 +83,13 @@ test('a supplier says what it supplies, and buying from it offers those items fi
 
   await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Ali Spices' });
   await expect(page.getByText('Showing items from: Spices & masala.')).toBeVisible();
-  const line = page.getByLabel('Ingredient 1');
-  await expect(line.locator('option', { hasText: 'Chicken masala (packet)' })).toHaveCount(1);
-  await expect(line.locator('option', { hasText: 'Cola 1.5 L bottle' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Ingredient 1' }).click();
+  const line = page.getByRole('listbox', { name: 'Ingredient 1' });
+  await expect(line.getByRole('option', { name: /^Chicken masala/ })).toHaveCount(1);
+  await expect(line.getByRole('option', { name: /^Cola 1.5 L bottle/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Show all items' }).click();
-  await expect(line.locator('option', { hasText: 'Cola 1.5 L bottle' })).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Ingredient 1' }).click();
+  await expect(line.getByRole('option', { name: /^Cola 1.5 L bottle/ })).toHaveCount(1);
 
   // stock in from the stock screen: two more packets
   await page.goto('/admin/stock');
@@ -196,7 +201,8 @@ test('a supplier is paid in parts: quick amounts, what is still owed, and the ac
 
   // Rs 10,000 of goods, nothing paid now
   await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Parts Co' });
-  await page.getByLabel('Ingredient 1').selectOption({ label: 'Mutton (kg)' });
+  await page.getByRole('combobox', { name: 'Ingredient 1' }).click();
+  await page.getByRole('option', { name: /^Mutton/ }).click();
   await page.getByLabel('Qty 1').fill('10');
   await page.getByLabel('Price per unit (Rs) 1').fill('1000');
   await expect(page.getByTestId('purchase-total')).toContainText('Rs 10,000');

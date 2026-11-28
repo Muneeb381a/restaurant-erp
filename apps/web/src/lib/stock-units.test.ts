@@ -4,6 +4,8 @@ import {
   displayQty,
   displayStock,
   itemsForSupplier,
+  bulkOf,
+  singleUnit,
   packOf,
   plural,
   priceLabel,
@@ -177,6 +179,40 @@ describe('packs: packets and cartons', () => {
     expect(plural('packet', 2)).toBe('packets');
     expect(plural('packet', 1)).toBe('packet');
     expect(plural('bags', 3)).toBe('bags');
+  });
+});
+
+describe('counting per single unit, with a bulk pack as a helper', () => {
+  const cola = {
+    baseUom: 'pcs' as const,
+    purchaseUom: 'bottle',
+    purchaseToBase: 1,
+    bulkLabel: 'carton',
+    bulkSize: '24',
+    onHand: 72,
+    avgCostPerBase: '90',
+    pricePaisa: 9000,
+  };
+  it('knows a single unit and a bulk pack', () => {
+    expect(singleUnit(cola)).toBe('bottle');
+    expect(singleUnit({ ...cola, purchaseUom: 'piece' })).toBeNull();
+    expect(singleUnit({ ...cola, baseUom: 'g' })).toBeNull();
+    expect(bulkOf(cola)).toEqual({ label: 'carton', factor: 24 });
+    expect(bulkOf({ ...cola, bulkLabel: null })).toBeNull();
+    expect(bulkOf({ ...cola, bulkSize: 1 })).toBeNull();
+  });
+  it('shows bottles with the cartons under them', () => {
+    expect(displayStock(cola)).toEqual({ main: '72 bottles', sub: '3 cartons' });
+    expect(displayStock({ ...cola, onHand: 1 })).toEqual({ main: '1 bottle', sub: '0.04 cartons' });
+    expect(displayStock({ ...cola, bulkLabel: null })).toEqual({ main: '72 bottles', sub: null });
+  });
+  it('types a quantity in bottles or cartons, and prices per bottle', () => {
+    expect(unitsFor(cola).map((u) => [u.label, u.factor])).toEqual([
+      ['bottle', 1],
+      ['carton', 24],
+      ['dozen', 12],
+    ]);
+    expect(priceLabel(cola)).toEqual({ paisa: 9000, unit: 'bottle' });
   });
 });
 

@@ -538,6 +538,9 @@ export interface Ingredient {
   nameUr: string | null;
   category: string | null;
   categoryId: string | null;
+  /** a bulk pack used to type how much came in (carton of 24); the item is counted and priced per unit */
+  bulkLabel: string | null;
+  bulkSize: string | null;
   baseUom: 'g' | 'ml' | 'pcs';
   purchaseUom: string;
   purchaseToBase: string;

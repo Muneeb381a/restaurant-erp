@@ -133,6 +133,9 @@ export interface PackLike {
   baseUom: BaseUom;
   purchaseUom: string;
   purchaseToBase: number | string;
+  /** A bulk pack used to type how much came in (a carton of 24 bottles); the item is counted and priced per unit. */
+  bulkLabel?: string | null;
+  bulkSize?: number | string | null;
 }
 
 const PLAIN_UNITS = new Set([
@@ -158,25 +161,66 @@ export function packOf(i: PackLike): UnitChoice | null {
 }
 
 /** "packet" -> "packets" (a quantity of exactly 1 stays singular). */
+const UNCHANGED_UNITS = new Set(['kg', 'g', 'ml', 'l']);
 export const plural = (label: string, n: number): string =>
-  n === 1 || /s$/i.test(label) ? label : `${label}s`;
+  n === 1 || /s$/i.test(label) || UNCHANGED_UNITS.has(label.toLowerCase()) ? label : `${label}s`;
 
-/** The units a quantity can be typed in: the pack first (when there is one), then kg / g, litre / ml, pieces. */
-export function unitsFor(i: PackLike): UnitChoice[] {
-  const pack = packOf(i);
-  return [...(pack ? [pack] : []), ...unitChoices(i.baseUom)];
+/** The name of a single piece when it has one ("bottle", "can"): counted per piece, priced per piece. Null otherwise. */
+export function singleUnit(i: PackLike): string | null {
+  const label = i.purchaseUom.trim();
+  if (i.baseUom !== 'pcs' || Number(i.purchaseToBase) !== 1 || !label) return null;
+  return PLAIN_UNITS.has(label.toLowerCase()) ? null : label;
 }
 
-/** What is on the shelf: "17 packets" with "3.4 kg" under it, or just "14.8 kg". */
+/** The bulk pack (carton of 24) in stored units, when the item has one. */
+export function bulkOf(i: PackLike): UnitChoice | null {
+  const size = Number(i.bulkSize);
+  const label = i.bulkLabel?.trim();
+  if (!label || !(size > 1)) return null;
+  return { label, factor: size * Number(i.purchaseToBase) };
+}
+
+/**
+ * The units a quantity can be typed in, with their size in stored units: the unit the item is counted in first (packet,
+ * bottle, kg ...), then its bulk pack (carton), then the small units (g, ml, dozen).
+ */
+export function unitsFor(i: PackLike): UnitChoice[] {
+  const pack = packOf(i);
+  const single = singleUnit(i);
+  const bulk = bulkOf(i);
+  const out: UnitChoice[] = [];
+  if (pack) out.push(pack);
+  if (single) out.push({ label: single, factor: Number(i.purchaseToBase) });
+  if (bulk) out.push(bulk);
+  for (const u of unitChoices(i.baseUom)) {
+    if (single && u.label === 'pcs') continue;
+    if (out.some((o) => o.label.toLowerCase() === u.label.toLowerCase())) continue;
+    out.push(u);
+  }
+  return out;
+}
+
+/** What is on the shelf: "72 bottles" with "3 cartons" under it, "17 packets" with "3.4 kg", or just "14.8 kg". */
 export function displayStock(i: PackLike & { onHand: number | string }): {
   main: string;
   sub: string | null;
 } {
   const pack = packOf(i);
-  const base = displayQty(i.onHand, i.baseUom);
-  if (!pack) return { main: base, sub: null };
-  const n = Number(i.onHand) / pack.factor;
-  return { main: `${trimNumber(n)} ${plural(pack.label, Math.abs(n))}`, sub: base };
+  const single = singleUnit(i);
+  const bulk = bulkOf(i);
+  const on = Number(i.onHand);
+  const bulkText = bulk
+    ? `${trimNumber(on / bulk.factor)} ${plural(bulk.label, Math.abs(on / bulk.factor))}`
+    : null;
+  if (pack) {
+    const n = on / pack.factor;
+    return {
+      main: `${trimNumber(n)} ${plural(pack.label, Math.abs(n))}`,
+      sub: bulkText ?? displayQty(on, i.baseUom),
+    };
+  }
+  if (single) return { main: `${trimNumber(on)} ${plural(single, Math.abs(on))}`, sub: bulkText };
+  return { main: displayQty(on, i.baseUom), sub: bulkText };
 }
 
 /**
@@ -187,7 +231,7 @@ export function priceLabel(
   i: PackLike & { avgCostPerBase: number | string; pricePaisa?: number | null },
 ): { paisa: number; unit: string } {
   const pack = packOf(i);
-  const unit = pack ? pack.label : shopUnitLabel(i);
+  const unit = pack ? pack.label : (singleUnit(i) ?? shopUnitLabel(i));
   if (i.pricePaisa !== undefined && i.pricePaisa !== null) return { paisa: i.pricePaisa, unit };
   if (pack) return { paisa: Math.round(Number(i.avgCostPerBase) * pack.factor), unit };
   return {

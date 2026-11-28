@@ -26,6 +26,14 @@ describe('the common-items list', () => {
       expect(c.pack!.size).toBeGreaterThan(1);
     }
   });
+  it('gives every bulk pack a name and a size above one, and only pieces have a unit name', () => {
+    for (const c of STOCK_CATALOG.filter((x) => x.bulk)) {
+      expect(c.bulk!.label.length).toBeGreaterThan(0);
+      expect(c.bulk!.size).toBeGreaterThan(1);
+      expect(c.measure).toBe('pcs');
+    }
+    for (const c of STOCK_CATALOG.filter((x) => x.unit)) expect(c.measure).toBe('pcs');
+  });
   it('finds by any words, names starting with it first, and nothing for an empty box', () => {
     expect(searchCatalog('')).toEqual([]);
     expect(searchCatalog('chicken masala')[0]!.name).toBe('Chicken masala');

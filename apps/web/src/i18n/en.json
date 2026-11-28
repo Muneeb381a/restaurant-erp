@@ -982,7 +982,7 @@
     },
     "hint": "What is on the shelf, what it cost you and what it is worth. Sales reduce it automatically through recipes.",
     "category": "Category",
-    "editHint": "The unit and the stock already counted do not change: every movement is on record. To stop using an ingredient, switch it off."
+    "editHint": "The unit and the stock already counted do not change: every movement is on record. To remove an item, use Delete."
   },
   "purchasePage": {
     "notes": "Notes",
@@ -2210,6 +2210,31 @@
     "payNotePlaceholder": "for example part payment, cheque no.",
     "stillOwed": "Still owed after this",
     "settled": "Settled: nothing more owed",
-    "paidTo": "Paid {{amount}} to {{name}}"
+    "paidTo": "Paid {{amount}} to {{name}}",
+    "chooseItem": "Choose an item...",
+    "useAsNew": "Use \"{{name}}\" as a new item",
+    "countedIn": "How is it counted?",
+    "countedInHint": "The price and the stock are for ONE of these.",
+    "count_packet": "Packet",
+    "unitName": "What do you call one?",
+    "packHoldsShort": "One packet holds",
+    "hasBulk": "It comes in cartons or boxes",
+    "bulkName": "Bulk pack",
+    "bulkNone": "none",
+    "bulkHolds": "It holds ({{unit}})",
+    "bulkSize": "Bulk pack size",
+    "priceAndStock": "Price and stock",
+    "priceAndStockHint": "The price is for ONE. The stock can be empty for now.",
+    "priceOfOne": "Price of one {{unit}} (Rs)",
+    "howManyNow": "How many {{unit}} are there now?",
+    "stockWorth": "Stock is worth {{value}}",
+    "whatCameIn": "What came in",
+    "pricePerOneHint": "Type the price of ONE. The total is worked out for you.",
+    "onTheShelf": "On the shelf",
+    "nowLabel": "Now",
+    "payment": "Payment",
+    "whichItem": "Which item, how much",
+    "leftAfter": "On the shelf after this: {{qty}}",
+    "theItem": "The item"
   }
 }

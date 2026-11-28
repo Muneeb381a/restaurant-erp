@@ -171,6 +171,11 @@ export function inventoryRouter(ctx: AppContext): Router {
           openingQty: qty.optional(),
           openingCostPaisaPerPurchase: paisa.optional(),
           pricePaisa: paisa.optional(),
+          bulkLabel: z.string().trim().max(20).nullable().optional(),
+          bulkSize: z
+            .union([z.number().gt(1), z.string().regex(/^d{1,10}(.d{1,4})?$/)])
+            .nullable()
+            .optional(),
         })
         .strict()
         .parse(req.body);
@@ -198,6 +203,11 @@ export function inventoryRouter(ctx: AppContext): Router {
           yieldBps: z.number().int().min(1).max(10_000).optional(),
           isActive: z.boolean().optional(),
           pricePaisa: paisa.optional(),
+          bulkLabel: z.string().trim().max(20).nullable().optional(),
+          bulkSize: z
+            .union([z.number().gt(1), z.string().regex(/^d{1,10}(.d{1,4})?$/)])
+            .nullable()
+            .optional(),
         })
         .strict()
         .parse(req.body);

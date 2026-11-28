@@ -298,6 +298,8 @@ export interface Ingredients {
   avg_cost_per_base: Generated<Numeric>;
   base_uom: string;
   branch_id: string;
+  bulk_label: string | null;
+  bulk_size: Numeric | null;
   category: string | null;
   category_id: string | null;
   id: Generated<string>;

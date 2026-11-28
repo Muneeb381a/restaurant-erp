@@ -9,12 +9,29 @@ export interface CatalogItem {
   name: string;
   category: string;
   measure: BaseUom;
-  /** Bought in packs: what a pack is called and how much it holds (g, ml or pieces). Absent: by kg / litre / piece. */
+  /** Counted per piece under this name ("bottle", "can", "box"). Absent: kg / litre, or a plain piece. */
+  unit?: string;
+  /** Counted in packs that each hold `size` g, ml or pieces (a packet of masala is priced per packet). */
   pack?: { label: string; size: number };
+  /** A bulk pack used to type how much came in (a carton of 24 bottles); the item is still counted and priced per unit. */
+  bulk?: { label: string; size: number };
 }
 
 const kg = (name: string, category: string): CatalogItem => ({ name, category, measure: 'g' });
 const litre = (name: string, category: string): CatalogItem => ({ name, category, measure: 'ml' });
+const bottled = (
+  name: string,
+  category: string,
+  unit: string,
+  bulkLabel: string,
+  bulkSize: number,
+): CatalogItem => ({
+  name,
+  category,
+  measure: 'pcs',
+  unit,
+  bulk: { label: bulkLabel, size: bulkSize },
+});
 const packed = (
   name: string,
   category: string,
@@ -60,18 +77,18 @@ export const STOCK_CATALOG: CatalogItem[] = [
 
   litre('Milk', 'Dairy & eggs'),
   kg('Yogurt', 'Dairy & eggs'),
-  packed('Eggs', 'Dairy & eggs', 'pcs', 'dozen', 12),
+  bottled('Eggs', 'Dairy & eggs', 'egg', 'dozen', 12),
   packed('Butter', 'Dairy & eggs', 'g', 'packet', 200),
 
-  packed('Cola 345 ml bottle', 'Drinks & bottles', 'pcs', 'carton', 24),
-  packed('Cola 1.5 L bottle', 'Drinks & bottles', 'pcs', 'carton', 6),
-  packed('Water 500 ml bottle', 'Drinks & bottles', 'pcs', 'carton', 12),
-  packed('Water 1.5 L bottle', 'Drinks & bottles', 'pcs', 'carton', 6),
+  bottled('Cola 345 ml bottle', 'Drinks & bottles', 'bottle', 'carton', 24),
+  bottled('Cola 1.5 L bottle', 'Drinks & bottles', 'bottle', 'carton', 6),
+  bottled('Water 500 ml bottle', 'Drinks & bottles', 'bottle', 'carton', 12),
+  bottled('Water 1.5 L bottle', 'Drinks & bottles', 'bottle', 'carton', 6),
   packed('Tea leaves', 'Drinks & bottles', 'g', 'packet', 430),
 
-  packed('Takeaway box', 'Packaging', 'pcs', 'pack', 50),
-  { name: 'Foil roll', category: 'Packaging', measure: 'pcs' },
-  packed('Tissue box', 'Packaging', 'pcs', 'carton', 48),
+  bottled('Takeaway box', 'Packaging', 'box', 'pack', 50),
+  { name: 'Foil roll', category: 'Packaging', measure: 'pcs', unit: 'roll' },
+  bottled('Tissue box', 'Packaging', 'box', 'carton', 48),
 
   litre('Dishwash liquid', 'Cleaning'),
   litre('Floor cleaner', 'Cleaning'),

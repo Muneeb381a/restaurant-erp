@@ -1066,3 +1066,53 @@ describe('a supplier is paid in parts', () => {
     ).toBe(404);
   });
 });
+
+describe('counting and pricing per single unit, with a bulk pack as a helper', () => {
+  it('keeps a carton as a helper, validates it, and can change or clear it', async () => {
+    const made = await api(store).post('/inventory/ingredients', {
+      name: 'Bottle cola',
+      baseUom: 'pcs',
+      purchaseUom: 'bottle',
+      purchaseToBase: 1,
+      bulkLabel: 'carton',
+      bulkSize: 24,
+      pricePaisa: 9000, // per bottle
+      openingQty: 48, // bottles
+      openingCostPaisaPerPurchase: 9000,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body).toMatchObject({
+      bulkLabel: 'carton',
+      pricePaisa: 9000,
+      purchaseUom: 'bottle',
+    });
+    expect(Number(made.body.bulkSize)).toBe(24);
+    expect(made.body.onHand).toBe('48');
+    expect(made.body.stockValuePaisa).toBe(432000); // 48 x Rs 90
+    // a pack needs both parts and must hold more than one
+    const half = await api(store).post('/inventory/ingredients', {
+      name: 'Half pack',
+      baseUom: 'pcs',
+      purchaseUom: 'piece',
+      purchaseToBase: 1,
+      bulkLabel: 'box',
+    });
+    expect(half.status).toBe(400);
+    const one = await api(store).patch(`/inventory/ingredients/${made.body.id}`, {
+      bulkLabel: 'carton',
+      bulkSize: 1,
+    });
+    expect(one.status).toBe(400);
+    const changed = await api(store).patch(`/inventory/ingredients/${made.body.id}`, {
+      bulkLabel: 'case',
+      bulkSize: 12,
+    });
+    expect(changed.body).toMatchObject({ bulkLabel: 'case' });
+    const cleared = await api(store).patch(`/inventory/ingredients/${made.body.id}`, {
+      bulkLabel: null,
+      bulkSize: null,
+    });
+    expect(cleared.body.bulkLabel).toBeNull();
+    expect(cleared.body.bulkSize).toBeNull();
+  });
+});

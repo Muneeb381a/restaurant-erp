@@ -97,7 +97,8 @@ test('purchases raise stock, suppliers are paid later, wastage and expenses are 
   await sd.getByLabel('Name').fill('Butcher Ali');
   await sd.getByRole('button', { name: 'Add' }).click();
   await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Butcher Ali' });
-  await page.getByLabel('Ingredient 1').selectOption({ label: 'Mutton (kg)' });
+  await page.getByRole('combobox', { name: 'Ingredient 1' }).click();
+  await page.getByRole('option', { name: /^Mutton/ }).click();
   await page.getByLabel('Qty 1').fill('5');
   await page.getByLabel('Price per unit (Rs) 1').fill('1900');
   await expect(page.getByTestId('purchase-total')).toContainText('Rs 9,500');
@@ -113,8 +114,9 @@ test('purchases raise stock, suppliers are paid later, wastage and expenses are 
   await expect(page.getByTestId('ingredient-Mutton')).toContainText('14.8 kg'); // + 5 kg
   await page.getByRole('button', { name: 'Use / waste' }).click();
   const w = page.getByRole('dialog', { name: 'Use / waste' });
-  await w.getByLabel('Item').selectOption({ label: 'Mutton - 14.8 kg' });
-  await w.getByRole('button', { name: 'g', exact: true }).click(); // typed in grams
+  await w.getByRole('combobox', { name: 'Item' }).click();
+  await w.getByRole('option', { name: /^Mutton/ }).click();
+  await w.getByLabel('Unit', { exact: true }).selectOption({ label: 'g' }); // typed in grams
   await w.getByLabel(/Quantity/).fill('300');
   await w.getByRole('button', { name: 'Record' }).click();
   await expect(page.getByTestId('ingredient-Mutton')).toContainText('14.5 kg');
@@ -159,10 +161,9 @@ test('low stock is flagged, the shopping list says how much to buy, and dishes w
   await page.getByRole('button', { name: /New item/ }).click();
   const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('Cooking oil');
-  await d.getByRole('button', { name: /^Litre/ }).click();
+  await d.getByRole('button', { name: 'Litre', exact: true }).click();
   await d.getByLabel('Opening quantity').fill('2'); // litres
   await d.getByLabel('Opening price').fill('400');
-  await d.getByText('More options').click();
   await d.getByLabel('Reorder level').fill('5'); // warn below 5 litres
   await d.getByRole('button', { name: 'Add item' }).click();
   const row = page.getByTestId('ingredient-Cooking oil');

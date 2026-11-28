@@ -9,10 +9,11 @@ import { can, useMe } from '../../lib/queries';
 import type { Ingredient, PurchaseRow, Supplier } from '../../lib/types';
 import { useIngredients } from './stock/useIngredients';
 import { Dialog, ErrorText, Field, PageHead, Toggle } from './ui';
+import { ItemPicker } from './stock/ItemPicker';
 import { SupplierCategories } from './stock/SupplierCategories';
 import { PayDialog, SupplierAccountDialog, type SupplierAccount } from './stock/SupplierDialogs';
 import { useStockCategories } from './stock/useCategories';
-import { itemsForSupplier } from '../../lib/stock-units';
+import { itemsForSupplier, priceLabel } from '../../lib/stock-units';
 
 const SOURCES = ['DRAWER_CASH', 'OWNER_CASH', 'BANK'] as const;
 const newKey = (): string => `ui-${crypto.randomUUID()}`;
@@ -195,26 +196,23 @@ export function PurchasesAdmin() {
             const item = byId.get(l.ingredientId);
             return (
               <li key={i} className="flex flex-wrap items-end gap-2 rounded-xl bg-slate-50 p-3">
-                <label className="min-w-44 flex-1 space-y-1">
+                <div className="min-w-56 flex-1 space-y-1">
                   <span className="label">{t('purchasePage.line')}</span>
-                  <select
-                    className="input"
+                  <ItemPicker
+                    items={
+                      l.ingredientId && !offered.some((o) => o.id === l.ingredientId) && item
+                        ? [...offered, item]
+                        : offered
+                    }
                     value={l.ingredientId}
-                    onChange={(e) => patch(i, { ingredientId: e.target.value })}
-                    aria-label={`${t('purchasePage.line')} ${i + 1}`}
-                  >
-                    <option value="">{t('stockUi.choose')}</option>
-                    {offered.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name} ({x.purchaseUom})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={(v) => patch(i, { ingredientId: v })}
+                    label={`${t('purchasePage.line')} ${i + 1}`}
+                  />
+                </div>
                 <label className="w-28 space-y-1">
                   <span className="label">
                     {t('purchasePage.qty')}
-                    {item ? ` (${item.purchaseUom})` : ''}
+                    {item ? ` (${priceLabel(item).unit})` : ''}
                   </span>
                   <input
                     className="input"
