@@ -67,6 +67,7 @@ describe('0002_auth_rbac on a database that already has data (upgrade path)', ()
       '0020_print_agents',
       '0021_order_customer_details',
       '0022_order_external_ref',
+      '0023_kot_void_for_floor_staff',
     ]);
     expect(await migrateUp(db.url, 'core')).toEqual([]);
 
@@ -205,6 +206,7 @@ describe('0003_menu on a database that already has menu data', () => {
       '0020_print_agents',
       '0021_order_customer_details',
       '0022_order_external_ref',
+      '0023_kot_void_for_floor_staff',
     ]);
 
     const row = (await db.pool.query(`SELECT name_ur, search_terms FROM items WHERE id=$1`, [item]))

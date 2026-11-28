@@ -857,3 +857,42 @@ describe('stock categories and what a supplier supplies', () => {
     ).toBe(400);
   });
 });
+
+describe('deleting an ingredient', () => {
+  it('switches it off (history stays), refuses while a recipe uses it, and it can be restored', async () => {
+    const made = await api(store).post('/inventory/ingredients', {
+      name: 'Old stock',
+      baseUom: 'g',
+      purchaseUom: 'kg',
+      purchaseToBase: 1000,
+      openingQty: 3,
+      openingCostPaisaPerPurchase: 50000,
+    });
+    const id = made.body.id as string;
+    const gone = await api(store).delete(`/inventory/ingredients/${id}`);
+    expect(gone.status, JSON.stringify(gone.body)).toBe(200);
+    expect(gone.body.isActive).toBe(false);
+    expect(gone.body.onHand).toBe('3000'); // the stock and its history are still on record
+    expect((await audit('INGREDIENT_ARCHIVE')).length).toBeGreaterThanOrEqual(1);
+    // deleting again is harmless
+    expect((await api(store).delete(`/inventory/ingredients/${id}`)).status).toBe(200);
+    // a switched-off ingredient cannot be bought
+    const bought = await purchase({ lines: [{ ingredientId: id, qty: 1, unitCostPaisa: 100 }] });
+    expect(bought.status).toBe(400);
+    // restore
+    const back = await api(store).patch(`/inventory/ingredients/${id}`, { isActive: true });
+    expect(back.body.isActive).toBe(true);
+
+    // used in a recipe: refused, with how many
+    await api(owner).put(`/variants/${tikka.variantId}/recipe`, {
+      lines: [{ ingredientId: id, qty: 10 }],
+    });
+    const refused = await api(store).delete(`/inventory/ingredients/${id}`);
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('IN_USE');
+    await api(owner).put(`/variants/${tikka.variantId}/recipe`, { lines: [] });
+    expect((await api(store).delete(`/inventory/ingredients/${id}`)).status).toBe(200);
+    // the cashier may not
+    expect((await api(cashier).delete(`/inventory/ingredients/${id}`)).status).toBe(403);
+  });
+});

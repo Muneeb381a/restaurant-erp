@@ -690,11 +690,28 @@ describe('editing and voiding lines', () => {
     await setStatus(a.body.addedLineId, 'SENT');
     await setStatus(b.body.addedLineId, 'PREPARING');
 
+    // floor staff may void after the kitchen saw it, but only with a reason
+    expect(
+      (await api(captain).post(`/orders/${o.id}/items/${a.body.addedLineId}/void`, {})).status,
+    ).toBe(400);
+    // the owner can still take the permission away: then the captain is refused
+    const roleId = await t.roleId('CAPTAIN');
+    await t.kdb
+      .deleteFrom('role_permissions')
+      .where('role_id', '=', roleId)
+      .where('permission_code', '=', 'kot.void')
+      .execute();
+    t.ctx.permissions.invalidate();
     const denied = await api(captain).post(`/orders/${o.id}/items/${a.body.addedLineId}/void`, {
       reason: 'customer changed mind',
     });
     expect(denied.status).toBe(403);
     expect(denied.body.permission).toBe('kot.void');
+    await t.kdb
+      .insertInto('role_permissions')
+      .values({ role_id: roleId, permission_code: 'kot.void' })
+      .execute();
+    t.ctx.permissions.invalidate();
     expect(
       (await api(manager).post(`/orders/${o.id}/items/${a.body.addedLineId}/void`, {})).status,
     ).toBe(400); // no reason

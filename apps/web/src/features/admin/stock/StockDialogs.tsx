@@ -940,8 +940,9 @@ export function ItemDialog({
 }
 
 /**
- * Name, category, when to warn, and switching an ingredient off. Its unit and the stock already counted are not
- * editable: every movement is on record, and changing them would rewrite history. It is never deleted for the same reason.
+ * Name, category, when to warn, and deleting. Its unit and the stock already counted are not editable: every movement
+ * is on record, and changing them would rewrite history. "Delete" switches it off and hides it from every list (the
+ * history and old reports stay, and it can be brought back from "Deleted items").
  */
 function EditItem({
   item,
@@ -953,14 +954,15 @@ function EditItem({
   onDone: () => void;
 }) {
   const { t } = useTranslation();
+  const categories = useStockCategories();
   const unit = unitsFor(item)[0]!;
   const [name, setName] = useState(item.name);
   const [nameUr, setNameUr] = useState(item.nameUr ?? '');
-  const [category, setCategory] = useState(item.category ?? '');
+  const [categoryId, setCategoryId] = useState(item.categoryId ?? '');
   const [warn, setWarn] = useState(
     item.reorderLevel === null ? '' : fromBase(item.reorderLevel, unit.factor),
   );
-  const [active, setActive] = useState(item.isActive);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const warnBase = warn.trim() ? toBase(warn, unit.factor) : null;
   const save = useMutation({
@@ -970,9 +972,8 @@ function EditItem({
         body: {
           name: name.trim(),
           nameUr: nameUr.trim() || null,
-          category: category.trim() || null,
+          categoryId: categoryId || null,
           reorderLevel: warnBase,
-          isActive: active,
         },
       }),
     onSuccess: () => {
@@ -981,12 +982,61 @@ function EditItem({
     },
     onError: setError,
   });
+  const remove = useMutation({
+    mutationFn: () => api(`/inventory/ingredients/${item.id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast(t('stockUi.deleted', { name: item.name }));
+      onDone();
+    },
+    onError: (e) => {
+      setConfirmDelete(false);
+      setError(e);
+    },
+  });
+  const cats = (categories.data ?? []).filter((c) => c.isActive || c.id === categoryId);
+
+  if (confirmDelete)
+    return (
+      <Modal
+        title={t('stockUi.deleteTitle', { name: item.name })}
+        size="sm"
+        onClose={() => setConfirmDelete(false)}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setConfirmDelete(false)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              className="btn-danger"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate()}
+            >
+              {t('admin.delete')}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-slate-700">
+          <p>{t('stockUi.deleteBody')}</p>
+          {Number(item.onHand) > 0 && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              {t('stockUi.deleteStillHas', { qty: displayStock(item).main })}
+            </p>
+          )}
+        </div>
+      </Modal>
+    );
+
   return (
     <Modal
       title={`${t('admin.edit')}: ${item.name}`}
       onClose={onClose}
       footer={
         <>
+          <button className="btn-danger-quiet me-auto" onClick={() => setConfirmDelete(true)}>
+            <Icon name="trash" size={18} />
+            {t('admin.delete')}
+          </button>
           <button className="btn-secondary" onClick={onClose}>
             {t('common.cancel')}
           </button>
@@ -1017,9 +1067,23 @@ function EditItem({
             onChange={(e) => setNameUr(e.target.value)}
           />
         </Field>
-        <Field label={t('stockPage.category')}>
-          <input className="input" value={category} onChange={(e) => setCategory(e.target.value)} />
-        </Field>
+        <fieldset className="space-y-2">
+          <legend className="label">{t('stockUi.categoryLabel')}</legend>
+          <div className="flex flex-wrap gap-2">
+            {cats.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className="seg-item border border-slate-300 bg-white"
+                aria-pressed={categoryId === c.id}
+                onClick={() => setCategoryId(categoryId === c.id ? '' : c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+            {cats.length === 0 && <span className="hint">{t('stockUi.noCategories')}</span>}
+          </div>
+        </fieldset>
         <Field label={t('stockUi.warnBelow', { unit: unit.label })}>
           <input
             className="input"
@@ -1029,10 +1093,6 @@ function EditItem({
             aria-label={t('stockPage.reorder')}
           />
         </Field>
-        <label className="flex items-center gap-3">
-          <Toggle on={active} label={t('admin.active')} onChange={setActive} />
-          <span>{t('admin.active')}</span>
-        </label>
         <p className="hint">{t('stockPage.editHint')}</p>
         <ErrorText error={error} />
       </div>

@@ -31,6 +31,7 @@ import {
   setVariantRecipe,
   startStocktake,
   updateIngredient,
+  archiveIngredient,
 } from './inventory.service';
 import {
   addSuggestedCategories,
@@ -172,6 +173,13 @@ export function inventoryRouter(ctx: AppContext): Router {
         .strict()
         .parse(req.body);
       res.status(201).json(await createIngredient(ctx, await actor(req), body));
+    }),
+  );
+  r.delete(
+    '/inventory/ingredients/:id',
+    ...stock,
+    asyncHandler(async (req, res) => {
+      res.json(await archiveIngredient(ctx, await actor(req), idParam.parse(req.params).id));
     }),
   );
   r.patch(

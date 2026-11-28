@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
+import { toast } from '../../components/Toast';
 import { Loader } from '../../components/Loader';
 import { api } from '../../lib/api';
 import { formatRs, ltr } from '../../lib/money';
@@ -63,6 +64,7 @@ export function StockAdmin() {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [category, setCategory] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [showDeleted, setShowDeleted] = useState(false);
   const list = useIngredients('', false);
   const suppliers = useQuery({
     queryKey: ['suppliers'],
@@ -80,12 +82,18 @@ export function StockAdmin() {
     queryFn: async () => (await api<{ items: MarginRow[] }>('/inventory/margins')).items,
     enabled: write && recipesOn,
   });
+  const restore = async (i: Ingredient): Promise<void> => {
+    await api(`/inventory/ingredients/${i.id}`, { method: 'PATCH', body: { isActive: true } });
+    toast(t('stockUi.restored', { name: i.name }));
+    refresh();
+  };
   const refresh = (): void => {
     void qc.invalidateQueries({ queryKey: ['ingredients'] });
     void qc.invalidateQueries({ queryKey: ['movements'] });
   };
 
   const all = useMemo(() => (list.data ?? []).filter((i) => i.isActive), [list.data]);
+  const deleted = useMemo(() => (list.data ?? []).filter((i) => !i.isActive), [list.data]);
   const withRecipe = new Set((margins.data ?? []).map((m) => m.variantId));
   const dishesWithout = (menu.data?.items ?? [])
     .filter((i) => i.kind !== 'DEAL' && i.isActive)
@@ -385,6 +393,34 @@ export function StockAdmin() {
           );
         })}
       </ul>
+
+      {write && deleted.length > 0 && (
+        <section className="space-y-2">
+          <button
+            className="text-sm font-semibold text-slate-600"
+            aria-expanded={showDeleted}
+            onClick={() => setShowDeleted(!showDeleted)}
+          >
+            {t('stockUi.deletedItems', { count: deleted.length })}
+          </button>
+          {showDeleted && (
+            <ul className="card divide-y divide-slate-100 overflow-hidden">
+              {deleted.map((i) => (
+                <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="me-auto font-medium text-slate-600">{i.name}</span>
+                  <button
+                    className="btn-secondary"
+                    aria-label={`${t('stockUi.restore')} ${i.name}`}
+                    onClick={() => void restore(i)}
+                  >
+                    {t('stockUi.restore')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {dialog?.kind === 'new' && (
         <NewItemDialog recipes={recipesOn} onClose={() => setDialog(null)} onDone={refresh} />

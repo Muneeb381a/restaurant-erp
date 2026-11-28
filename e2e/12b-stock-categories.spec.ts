@@ -100,3 +100,28 @@ test('a supplier says what it supplies, and buying from it offers those items fi
   await inn.getByRole('button', { name: 'Add to stock' }).click();
   await expect(page.getByTestId('ingredient-Chicken masala')).toContainText('12 packets');
 });
+
+test('an item can be deleted (it disappears, its history stays) and restored', async ({ page }) => {
+  await login(page);
+  await page.goto('/admin/stock');
+  await page.getByRole('button', { name: /New ingredient/ }).click();
+  const d = page.getByRole('dialog', { name: 'New ingredient' });
+  await d.getByLabel('Name', { exact: true }).fill('Temp salt');
+  await d.getByLabel('Opening quantity').fill('2');
+  await d.getByLabel('Opening price').fill('80');
+  await d.getByRole('button', { name: 'Create' }).click();
+  const row = page.getByTestId('ingredient-Temp salt');
+  await expect(row).toContainText('2 kg');
+
+  await page.getByRole('button', { name: 'Edit Temp salt' }).click();
+  const e = page.getByRole('dialog', { name: /^Edit: Temp salt/ });
+  await e.getByRole('button', { name: 'Delete' }).click();
+  const ask = page.getByRole('dialog', { name: 'Delete Temp salt?' });
+  await expect(ask).toContainText('still has 2 kg');
+  await ask.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByTestId('ingredient-Temp salt')).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^Deleted items/ }).click();
+  await page.getByRole('button', { name: 'Restore Temp salt' }).click();
+  await expect(page.getByTestId('ingredient-Temp salt')).toContainText('2 kg');
+});

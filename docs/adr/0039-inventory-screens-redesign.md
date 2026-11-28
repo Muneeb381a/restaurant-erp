@@ -59,3 +59,8 @@ what it sells.
 - **New item** is picked from a list of common items (`lib/stock-catalog.ts`: chicken masala = packet of 200 g, cola 1.5 L
   = carton of 6 ...) or typed; it asks what it is measured by, how it is bought (by the kg / litre / one by one, or in packs
   of a size), what is on the shelf, and when to warn.
+
+## Addendum: deleting an ingredient
+`DELETE /inventory/ingredients/:id` switches the ingredient off (it is never removed: every movement is on record). It leaves
+every list, history and reports stay, and "Deleted items" brings it back. Refused with `IN_USE` while a recipe uses it.
+Audit `INGREDIENT_ARCHIVE`. Needs `stock.manage`.

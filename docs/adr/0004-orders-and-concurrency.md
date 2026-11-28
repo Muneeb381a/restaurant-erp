@@ -20,3 +20,9 @@
 - No idempotency key on `POST /orders` yet; a double tap on a takeaway creates two orders (dine-in is protected by the table index). Planned with the print/KOT outbox work.
 - Edits to a deal's *choices* require void + re-add (only quantity changes are supported in place).
 - Floor/order lists are polled until M3b adds WebSocket events (`table.status`, `order.updated`).
+
+## Addendum: floor staff may void after the kitchen saw it (migration 0023)
+Cashiers and captains had no `kot.void`, so a dish could not be taken off once sent (only owner/manager could). Migration 0023
+grants `kot.void` to the CASHIER and CAPTAIN roles of every branch. The rules do not change: a reason of at least 3 characters,
+an `ITEM_VOID_AFTER_SEND` audit entry, a cancel ticket to the kitchen, and wastage flagged once prepared. The owner can take the
+permission away again on the Roles screen. The void dialog offers quick reasons.

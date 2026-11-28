@@ -516,7 +516,14 @@
     "custPhone": "Phone",
     "custAddress": "Delivery address",
     "custHint": "Printed on the token, the kitchen ticket and the bill.",
-    "custHintDelivery": "Name and phone are printed on the token and the kitchen ticket; the address goes on the bill the rider carries."
+    "custHintDelivery": "Name and phone are printed on the token and the kitchen ticket; the address goes on the bill the rider carries.",
+    "voidDenied": "You are not allowed to void a dish that was already sent to the kitchen. Ask the manager.",
+    "quickReason": {
+      "changedMind": "Guest changed mind",
+      "wrongItem": "Wrong item",
+      "outOfStock": "Out of stock",
+      "tooSlow": "Too slow"
+    }
   },
   "bill": {
     "bill": "Bill",
@@ -2152,6 +2159,13 @@
     "showingAll": "Showing all items.",
     "showAllItems": "Show all items",
     "onlyTheirs": "Only their categories",
-    "countStep": "Step"
+    "countStep": "Step",
+    "deleted": "{{name}} deleted",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "It disappears from every list. Its history and old reports stay as they are, and you can bring it back from \"Deleted items\".",
+    "deleteStillHas": "It still has {{qty}} on the shelf. Count it first if that is wrong.",
+    "deletedItems": "Deleted items ({{count}})",
+    "restore": "Restore",
+    "restored": "{{name}} is back"
   }
 }

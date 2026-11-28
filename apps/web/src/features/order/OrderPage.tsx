@@ -76,6 +76,14 @@ export function OrderPage() {
       void order.refetch();
       return;
     }
+    if (
+      e instanceof ApiError &&
+      e.code === 'PERMISSION_DENIED' &&
+      e.body.permission === 'kot.void'
+    ) {
+      setMessage(t('order.voidDenied'));
+      return;
+    }
     setMessage(e instanceof ApiError ? e.message : t('common.error'));
   };
 
@@ -1167,6 +1175,19 @@ function VoidDialog({
       }
     >
       <p className="hint mb-2">{t('order.needReason')}</p>
+      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={t('order.voidReason')}>
+        {(['changedMind', 'wrongItem', 'outOfStock', 'tooSlow'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="seg-item border border-slate-300 bg-white"
+            aria-pressed={reason === t(`order.quickReason.${k}`)}
+            onClick={() => setReason(t(`order.quickReason.${k}`))}
+          >
+            {t(`order.quickReason.${k}`)}
+          </button>
+        ))}
+      </div>
       <input
         className="input"
         autoFocus

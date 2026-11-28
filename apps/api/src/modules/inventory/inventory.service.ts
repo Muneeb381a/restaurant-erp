@@ -235,6 +235,43 @@ export function createIngredient(ctx: AppContext, a: Actor, input: IngredientInp
   });
 }
 
+/**
+ * "Delete" an ingredient: it is switched off and disappears from every list. It is never removed from the database
+ * (every movement is on record), so history and old reports stay right, and it can be restored. Refused while a dish's
+ * recipe still uses it (selling that dish would keep taking stock out of something nobody sees).
+ */
+export function archiveIngredient(ctx: AppContext, a: Actor, id: string) {
+  return withTx(ctx.db, async (trx) => {
+    const before = await requireIngredient(trx, a.branchId, id, true);
+    const used = await trx
+      .selectFrom('recipe_lines as l')
+      .innerJoin('recipes as r', 'r.id', 'l.recipe_id')
+      .select(sql<number>`count(DISTINCT r.id)::int`.as('n'))
+      .where('l.ingredient_id', '=', id)
+      .executeTakeFirstOrThrow();
+    if (used.n > 0)
+      throw new AppError(
+        409,
+        'IN_USE',
+        `${before.name} is used in ${used.n} recipe${used.n === 1 ? '' : 's'}. Take it out of them first.`,
+        { recipes: used.n },
+      );
+    if (before.is_active)
+      await trx.updateTable('ingredients').set({ is_active: false }).where('id', '=', id).execute();
+    await audit(
+      trx,
+      a,
+      'INGREDIENT_ARCHIVE',
+      'ingredient',
+      id,
+      { name: before.name, isActive: before.is_active },
+      { isActive: false },
+    );
+    const stock = await onHandMap(trx, a.branchId, [id]);
+    return presentIngredient(await requireIngredient(trx, a.branchId, id), stock.get(id) ?? 0);
+  });
+}
+
 export function updateIngredient(
   ctx: AppContext,
   a: Actor,

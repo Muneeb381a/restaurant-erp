@@ -71,6 +71,7 @@ const GRANTS: Record<RoleCode, string[]> = {
     'day.open',
     'order.create',
     'order.transfer',
+    'kot.void',
     'kot.reprint',
     'bill.create',
     'bill.discount',
@@ -90,6 +91,7 @@ const GRANTS: Record<RoleCode, string[]> = {
   CAPTAIN: [
     'order.create',
     'order.transfer',
+    'kot.void',
     'kot.reprint',
     'bill.create',
     'kitchen.view',
