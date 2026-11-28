@@ -546,6 +546,8 @@ export interface Ingredient {
   isActive: boolean;
   reorderLevel: string | null;
   avgCostPerBase: string;
+  /** what one shop unit costs, in paisa: the price that was typed */
+  pricePaisa: number;
   onHand: string;
   stockValuePaisa: number;
   needsReorder: boolean;

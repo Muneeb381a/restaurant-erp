@@ -2173,6 +2173,24 @@
     "count_piece": "Piece",
     "count_dozen": "Dozen",
     "count_pack": "Pack",
-    "itemExists": "There is already an item with this name."
+    "itemExists": "There is already an item with this name.",
+    "step1": "What is the item?",
+    "step3": "Price and stock",
+    "step3Hint": "Leave the stock empty if there is none yet. The price is saved either way.",
+    "thisItem": "This item",
+    "perUnit": "by the {{unit}}",
+    "count_kg_eg": "chicken, rice",
+    "count_litre_eg": "oil, milk",
+    "count_piece_eg": "bottle, box",
+    "count_dozen_eg": "eggs",
+    "count_pack_eg": "packet, carton",
+    "haveNowShort": "How much is there now",
+    "lastPrice": "Last: {{price}}",
+    "priceBlankHint": "Leave empty to use the last price.",
+    "afterThis": "On the shelf after this",
+    "nowHas": "Now: {{qty}}",
+    "itemPrice": "Item price",
+    "priceWillChange": "The stock on the shelf will be worth {{value}}.",
+    "priceEditHint": "What one {{unit}} costs. Change it when the price changes."
   }
 }

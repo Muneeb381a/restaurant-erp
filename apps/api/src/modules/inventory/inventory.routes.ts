@@ -169,6 +169,7 @@ export function inventoryRouter(ctx: AppContext): Router {
           reorderLevel: qty.nullable().optional(),
           openingQty: qty.optional(),
           openingCostPaisaPerPurchase: paisa.optional(),
+          pricePaisa: paisa.optional(),
         })
         .strict()
         .parse(req.body);
@@ -195,6 +196,7 @@ export function inventoryRouter(ctx: AppContext): Router {
           reorderLevel: qty.nullable().optional(),
           yieldBps: z.number().int().min(1).max(10_000).optional(),
           isActive: z.boolean().optional(),
+          pricePaisa: paisa.optional(),
         })
         .strict()
         .parse(req.body);

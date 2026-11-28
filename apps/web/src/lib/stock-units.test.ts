@@ -162,6 +162,17 @@ describe('packs: packets and cartons', () => {
     expect(priceLabel(cola)).toEqual({ paisa: 2160, unit: 'carton' });
     expect(priceLabel(chicken)).toEqual({ paisa: 180000, unit: 'kg' });
   });
+  it('shows the typed price when there is one, in the unit it was typed for', () => {
+    expect(priceLabel({ ...masala, pricePaisa: 175 })).toEqual({ paisa: 175, unit: 'packet' });
+    expect(priceLabel({ ...chicken, pricePaisa: 200000 })).toEqual({ paisa: 200000, unit: 'kg' });
+    expect(priceLabel({ ...chicken, pricePaisa: null })).toEqual({ paisa: 180000, unit: 'kg' });
+    expect(
+      priceLabel({ ...chicken, purchaseUom: 'litre', baseUom: 'ml', pricePaisa: 4000 }).unit,
+    ).toBe('litre');
+    expect(
+      priceLabel({ ...cola, purchaseUom: 'pcs', purchaseToBase: 1, pricePaisa: 90 }).unit,
+    ).toBe('piece');
+  });
   it('pluralises a label', () => {
     expect(plural('packet', 2)).toBe('packets');
     expect(plural('packet', 1)).toBe('packet');

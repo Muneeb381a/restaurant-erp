@@ -96,6 +96,10 @@ const presentIngredient = (i: Awaited<ReturnType<typeof requireIngredient>>, onH
   isActive: i.is_active,
   reorderLevel: i.reorder_level,
   avgCostPerBase: i.avg_cost_per_base,
+  /** What one shop unit costs, in paisa: the price that was typed (new item, edit, last purchase). */
+  pricePaisa:
+    i.price_paisa ??
+    Math.round((Number(i.avg_cost_per_base) * Number(i.purchase_to_base) * i.yield_bps) / 10_000),
   onHand: fromMilli(onHand),
   onHandMilli: onHand,
   stockValuePaisa: lineCostPaisa(Math.max(onHand, 0), micro(i.avg_cost_per_base)),
@@ -146,6 +150,8 @@ export interface IngredientInput {
   reorderLevel?: number | string | null | undefined;
   openingQty?: number | string | undefined;
   openingCostPaisaPerPurchase?: number | undefined;
+  /** The price of one shop unit (kg, packet ...); kept even with no opening stock. */
+  pricePaisa?: number | undefined;
 }
 
 /** Two items in use cannot share a name (case and extra spaces ignored); a deleted one frees its name. */
@@ -227,10 +233,20 @@ export function createIngredient(ctx: AppContext, a: Actor, input: IngredientInp
           input.reorderLevel === null || input.reorderLevel === undefined
             ? null
             : fromMilli(milli(input.reorderLevel)),
+        price_paisa: input.pricePaisa ?? input.openingCostPaisaPerPurchase ?? null,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
     let onHand = 0;
+    const price = input.pricePaisa ?? input.openingCostPaisaPerPurchase;
+    if (price !== undefined && !(input.openingQty !== undefined && milli(input.openingQty) > 0)) {
+      // a price with no stock yet: the next receipt starts from it
+      await trx
+        .updateTable('ingredients')
+        .set({ avg_cost_per_base: formatScaled(unitCostMicro(price, factor, yieldBps), 6) })
+        .where('id', '=', ing.id)
+        .execute();
+    }
     if (input.openingQty !== undefined && milli(input.openingQty) > 0) {
       // opening stock enters the ledger like any other receipt, at the given purchase price
       const base = purchaseToBaseMilli(milli(input.openingQty), factor);
@@ -306,6 +322,8 @@ export function updateIngredient(
     reorderLevel?: number | string | null;
     yieldBps?: number;
     isActive?: boolean;
+    /** Sets the price of one shop unit by hand; what the stock on hand is worth follows. */
+    pricePaisa?: number;
   },
 ) {
   return withTx(ctx.db, async (trx) => {
@@ -332,6 +350,17 @@ export function updateIngredient(
       }),
       ...(patch.yieldBps !== undefined && { yield_bps: patch.yieldBps }),
       ...(patch.isActive !== undefined && { is_active: patch.isActive }),
+      ...(patch.pricePaisa !== undefined && {
+        price_paisa: patch.pricePaisa,
+        avg_cost_per_base: formatScaled(
+          unitCostMicro(
+            patch.pricePaisa,
+            parseScaled(before.purchase_to_base, 4),
+            patch.yieldBps ?? before.yield_bps,
+          ),
+          6,
+        ),
+      }),
     };
     if (Object.keys(set).length === 0) throw bad('Nothing to change');
     await trx.updateTable('ingredients').set(set).where('id', '=', id).execute();
@@ -851,17 +880,30 @@ export function createPurchase(ctx: AppContext, a: Actor, input: PurchaseInput, 
       )
       .execute();
 
+    // simple stock (recipes off): the price typed is the price, so what the shelf is worth is quantity x price.
+    // With recipes on, the cost is the weighted average (ADR 0014) and the price is still the last one paid.
+    const recipesOn =
+      (
+        await trx
+          .selectFrom('settings')
+          .select('value')
+          .where('branch_id', '=', a.branchId)
+          .where('key', '=', 'stock.recipes')
+          .executeTakeFirst()
+      )?.value === true;
     for (const p of prepared) {
       const onHand = (await onHandMap(trx, a.branchId, [p.ing.id])).get(p.ing.id) ?? 0;
-      const avg = weightedAverageMicro({
-        onHandMilli: onHand,
-        avgMicro: micro(p.ing.avg_cost_per_base),
-        addedMilli: p.baseMilli,
-        addedCostMicro: p.costMicro,
-      });
+      const avg = !recipesOn
+        ? p.costMicro
+        : weightedAverageMicro({
+            onHandMilli: onHand,
+            avgMicro: micro(p.ing.avg_cost_per_base),
+            addedMilli: p.baseMilli,
+            addedCostMicro: p.costMicro,
+          });
       await trx
         .updateTable('ingredients')
-        .set({ avg_cost_per_base: formatScaled(avg, 6) })
+        .set({ avg_cost_per_base: formatScaled(avg, 6), price_paisa: p.unit })
         .where('id', '=', p.ing.id)
         .execute();
       await insertMovement(trx, a, {

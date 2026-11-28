@@ -2171,6 +2171,24 @@
     "count_piece": "عدد",
     "count_dozen": "درجن",
     "count_pack": "پیک",
-    "itemExists": "اس نام کا آئٹم پہلے سے موجود ہے۔"
+    "itemExists": "اس نام کا آئٹم پہلے سے موجود ہے۔",
+    "step1": "آئٹم کون سا ہے؟",
+    "step3": "قیمت اور اسٹاک",
+    "step3Hint": "اسٹاک ابھی نہیں تو خالی چھوڑیں۔ قیمت دونوں صورتوں میں محفوظ ہوتی ہے۔",
+    "thisItem": "یہ آئٹم",
+    "perUnit": "{{unit}} کے حساب سے",
+    "count_kg_eg": "چکن، چاول",
+    "count_litre_eg": "تیل، دودھ",
+    "count_piece_eg": "بوتل، ڈبہ",
+    "count_dozen_eg": "انڈے",
+    "count_pack_eg": "پیکٹ، کارٹن",
+    "haveNowShort": "ابھی کتنا ہے",
+    "lastPrice": "پچھلی: {{price}}",
+    "priceBlankHint": "خالی چھوڑیں تو پچھلی قیمت لگے گی۔",
+    "afterThis": "اس کے بعد شیلف پر",
+    "nowHas": "ابھی: {{qty}}",
+    "itemPrice": "آئٹم کی قیمت",
+    "priceWillChange": "شیلف کے اسٹاک کی قیمت {{value}} ہو جائے گی۔",
+    "priceEditHint": "ایک {{unit}} کی قیمت۔ قیمت بدلے تو یہاں بدل دیں۔"
   }
 }

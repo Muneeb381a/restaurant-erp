@@ -305,6 +305,7 @@ export interface Ingredients {
   is_prep: Generated<boolean>;
   name: string;
   name_ur: string | null;
+  price_paisa: Int8 | null;
   purchase_to_base: Numeric;
   purchase_uom: string;
   reorder_level: Numeric | null;

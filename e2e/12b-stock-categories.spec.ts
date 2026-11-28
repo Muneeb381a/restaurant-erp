@@ -141,3 +141,46 @@ test('an item can be deleted (it disappears, its history stays) and restored', a
   await page.getByRole('button', { name: 'Restore Temp salt' }).click();
   await expect(page.getByText('There is already an item called Temp salt').first()).toBeVisible();
 });
+
+test('the price typed is the price: kept with no stock, used by Stock in, and set from Edit', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/admin/stock');
+  await page.getByRole('button', { name: /New item/ }).click();
+  const d = page.getByRole('dialog', { name: 'New item' });
+  await d.getByLabel('Name', { exact: true }).fill('Price test rice');
+  await d.getByLabel('Opening price').fill('300'); // no quantity yet
+  await d.getByRole('button', { name: 'Add item' }).click();
+  const row = page.getByTestId('ingredient-Price test rice');
+  await expect(row).toContainText('0 kg');
+  await expect(row).toContainText(/Rs 300\D+kg/); // the price was kept
+
+  // Stock in: the price is not filled in for you; left empty it is the item's own price (shown as the hint)
+  await page.getByRole('button', { name: 'Stock in Price test rice' }).click();
+  const inn = page.getByRole('dialog', { name: 'Stock in' });
+  await expect(inn.getByLabel('Price per unit (Rs)')).toHaveValue('');
+  await expect(inn.getByLabel('Price per unit (Rs)')).toHaveAttribute('placeholder', /Last: .*300/);
+  await inn.getByLabel('Qty').fill('4');
+  await expect(inn.getByTestId('stockin-total')).toContainText('Rs 1,200');
+  await expect(inn.getByTestId('stockin-after')).toContainText('4 kg');
+  await inn.getByRole('button', { name: 'Add to stock' }).click();
+  await expect(row).toContainText('4 kg');
+
+  // a new price typed while buying becomes the item's price
+  await page.getByRole('button', { name: 'Stock in Price test rice' }).click();
+  const again = page.getByRole('dialog', { name: 'Stock in' });
+  await again.getByLabel('Qty').fill('1');
+  await again.getByLabel('Price per unit (Rs)').fill('400');
+  await again.getByRole('button', { name: 'Add to stock' }).click();
+  await expect(row).toContainText(/Rs 400\D+kg/);
+
+  // set the price by hand from Edit
+  await page.getByRole('button', { name: 'Edit Price test rice' }).click();
+  const e = page.getByRole('dialog', { name: /^Edit: Price test rice/ });
+  await e.getByLabel('Item price').fill('350');
+  await expect(e).toContainText('The stock on the shelf will be worth Rs 1,750');
+  await e.getByRole('button', { name: 'Save' }).click();
+  await expect(row).toContainText(/Rs 350\D+kg/);
+  await expect(row).toContainText('Rs 1,750');
+});

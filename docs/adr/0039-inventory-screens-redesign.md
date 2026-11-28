@@ -72,3 +72,14 @@ Audit `INGREDIENT_ARCHIVE`. Needs `stock.manage`.
 - New item: name (common items fill everything), how you count it (kilo, litre, piece, dozen or a pack of a size) and how much is
   there now. Category is one dropdown; the warning level and the recipe questions are under "More options". The screens say
   "item" instead of "ingredient".
+
+## Addendum: the item has a price (migration phase2 0010)
+The price of an item was only a weighted-average cost: a price typed without a quantity was dropped, Stock in filled the old
+price in by itself, and after the next purchase the shown price was an average, not what the person typed.
+- `ingredients.price_paisa`: the price of one shop unit (kg, litre, packet, carton ...), kept as typed (new item, with or without
+  stock; Edit; or the last purchase). Existing items were filled from their average cost.
+- Simple stock (recipes off): a purchase sets the average cost to the price paid, so the shelf is worth quantity x price. With recipes
+  on, the cost stays the weighted average (ADR 0014) and the price is still the last one paid.
+- Setting the price from Edit reprices the stock on hand (audited as INGREDIENT_UPDATE); the screen says what it will be worth.
+- Stock in and Purchases do not fill the price in: it is empty with "Last: Rs X" as the hint, and left empty it means that price.
+- The stock dialogs are larger (two columns, bigger controls); New item is three steps with a summary line.

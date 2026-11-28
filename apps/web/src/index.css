@@ -161,6 +161,16 @@ html[lang='ur'] body {
   .label {
     @apply text-sm font-medium text-slate-700;
   }
+  /* the stock dialogs: bigger text and controls, easier to read and tap */
+  .stock-form .input {
+    @apply min-h-14 rounded-xl px-4 text-lg;
+  }
+  .stock-form .label {
+    @apply text-base font-semibold text-slate-800;
+  }
+  .stock-form .hint {
+    @apply text-sm;
+  }
   .hint {
     @apply text-sm text-slate-600;
   }

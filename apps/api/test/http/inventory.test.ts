@@ -73,6 +73,8 @@ beforeAll(async () => {
   captain = (await t.login('CAPTAIN')).token;
   store = (await t.login('STORE')).token;
   accountant = (await t.login('ACCOUNTANT')).token;
+  // most of this file is about recipes and the weighted-average cost: turn recipes on (off is tested at the end)
+  await api(owner).put('/settings/stock.recipes', { value: true });
   for (const code of ['DINE_IN', 'TAKEAWAY', 'DELIVERY'])
     lists.push((await api(owner).post('/price-lists', { code, name: code })).body);
   station = (await api(owner).post('/stations', { code: 'BBQ', name: 'BBQ' })).body.id;
@@ -930,5 +932,51 @@ describe('deleting an ingredient', () => {
         })
       ).status,
     ).toBe(409);
+  });
+
+  it('simple stock (recipes off): the price typed is the price, saved even with no stock, and it follows each purchase', async () => {
+    await api(owner).put('/settings/stock.recipes', { value: false });
+    const body = { baseUom: 'g', purchaseUom: 'kg', purchaseToBase: 1000 };
+    // a price with no quantity is kept
+    const made = await api(store).post('/inventory/ingredients', {
+      name: 'Priced rice',
+      ...body,
+      pricePaisa: 30000,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect(made.body.pricePaisa).toBe(30000);
+    expect(made.body.onHand).toBe('0');
+    // with an opening stock the price is the opening price
+    const rice = await api(store).post('/inventory/ingredients', {
+      name: 'Opening rice',
+      ...body,
+      openingQty: 10,
+      openingCostPaisaPerPurchase: 30000,
+    });
+    expect(rice.body.pricePaisa).toBe(30000);
+    expect(rice.body.stockValuePaisa).toBe(300000); // 10 kg x Rs 300
+    // buying 10 kg more at Rs 400: the price is now Rs 400 (not an average), and the shelf is worth quantity x price
+    await purchase({ lines: [{ ingredientId: rice.body.id, qty: 10, unitCostPaisa: 40000 }] });
+    const after = (await api(store).get('/inventory/ingredients')).body.items.find(
+      (i: Json) => i.id === rice.body.id,
+    );
+    expect(after.pricePaisa).toBe(40000);
+    expect(after.stockValuePaisa).toBe(800000); // 20 kg x Rs 400
+    // setting the price by hand changes what the shelf is worth, and is audited
+    const set = await api(store).patch('/inventory/ingredients/' + rice.body.id, {
+      pricePaisa: 35000,
+    });
+    expect(set.body.pricePaisa).toBe(35000);
+    expect(set.body.stockValuePaisa).toBe(700000);
+    expect((await audit('INGREDIENT_UPDATE')).length).toBeGreaterThan(0);
+    // with recipes on, the cost is the weighted average again while the price is still the last one paid
+    await api(owner).put('/settings/stock.recipes', { value: true });
+    await purchase({ lines: [{ ingredientId: rice.body.id, qty: 20, unitCostPaisa: 45000 }] });
+    const avg = (await api(store).get('/inventory/ingredients')).body.items.find(
+      (i: Json) => i.id === rice.body.id,
+    );
+    expect(avg.pricePaisa).toBe(45000);
+    expect(avg.stockValuePaisa).toBe(Math.round((20 * 35000 + 20 * 45000) / 40) * 40);
+    await api(owner).put('/settings/stock.recipes', { value: true });
   });
 });

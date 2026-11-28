@@ -179,14 +179,29 @@ export function displayStock(i: PackLike & { onHand: number | string }): {
   return { main: `${trimNumber(n)} ${plural(pack.label, Math.abs(n))}`, sub: base };
 }
 
-/** What one shop unit costs, in paisa, and what it is called: per packet, per carton, per kg ... */
-export function priceLabel(i: PackLike & { avgCostPerBase: number | string }): {
-  paisa: number;
-  unit: string;
-} {
+/**
+ * The price of one shop unit and what it is called (per kg, per packet ...): the price that was typed for the item. Older
+ * data without one falls back to what the average cost works out to.
+ */
+export function priceLabel(
+  i: PackLike & { avgCostPerBase: number | string; pricePaisa?: number | null },
+): { paisa: number; unit: string } {
   const pack = packOf(i);
-  if (pack) return { paisa: Math.round(Number(i.avgCostPerBase) * pack.factor), unit: pack.label };
-  return { paisa: costPerUnitPaisa(i.avgCostPerBase, i.baseUom), unit: priceUnit(i.baseUom) };
+  const unit = pack ? pack.label : shopUnitLabel(i);
+  if (i.pricePaisa !== undefined && i.pricePaisa !== null) return { paisa: i.pricePaisa, unit };
+  if (pack) return { paisa: Math.round(Number(i.avgCostPerBase) * pack.factor), unit };
+  return {
+    paisa: Math.round(Number(i.avgCostPerBase) * Number(i.purchaseToBase)),
+    unit,
+  };
+}
+
+/** "kg" for something bought by the kilo, "litre" ..., else what it is bought in. */
+function shopUnitLabel(i: PackLike): string {
+  const l = i.purchaseUom.trim().toLowerCase();
+  if (l === 'l' || l === 'liter') return 'litre';
+  if (l === 'pcs' || l === 'pieces' || l === 'pc') return 'piece';
+  return i.purchaseUom.trim() || priceUnit(i.baseUom);
 }
 
 /**

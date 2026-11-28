@@ -24,10 +24,16 @@ interface Line {
 const emptyLine = (): Line => ({ ingredientId: '', qty: '', unitCost: '' });
 
 /** What one line comes to, in paisa (0 while it is incomplete). */
-const lineTotal = (l: Line): number => {
-  const unit = parseRs(l.unitCost);
+const lineTotal = (l: Line, items: Map<string, Ingredient>): number => {
+  const unit = unitPrice(l, items);
   const q = Number(l.qty);
   return unit !== null && q > 0 ? Math.round(q * unit) : 0;
+};
+
+/** The price of a line: what was typed, or (left empty) the item's own price. Null when what was typed is not a price. */
+const unitPrice = (l: Line, items: Map<string, Ingredient>): number | null => {
+  if (l.unitCost.trim() === '') return items.get(l.ingredientId)?.pricePaisa ?? 0;
+  return parseRs(l.unitCost);
 };
 
 /**
@@ -75,10 +81,10 @@ export function PurchasesAdmin() {
       .filter((c) => ids.includes(c.id))
       .map((c) => c.name)
       .join(', ');
-  const total = lines.reduce((n, l) => n + lineTotal(l), 0);
+  const total = lines.reduce((n, l) => n + lineTotal(l, byId), 0);
   const paidNow = !canPay ? 0 : paidAll ? total : (parseRs(paid || '0') ?? 0);
   const valid =
-    lines.every((l) => l.ingredientId && Number(l.qty) > 0 && parseRs(l.unitCost) !== null) &&
+    lines.every((l) => l.ingredientId && Number(l.qty) > 0 && unitPrice(l, byId) !== null) &&
     paidNow <= total;
   const owedTotal = (suppliers.data ?? []).reduce((n, s) => n + s.owedPaisa, 0);
 
@@ -92,7 +98,7 @@ export function PurchasesAdmin() {
           lines: lines.map((l) => ({
             ingredientId: l.ingredientId,
             qty: Number(l.qty),
-            unitCostPaisa: parseRs(l.unitCost) ?? 0,
+            unitCostPaisa: unitPrice(l, byId) ?? 0,
           })),
           ...(paidNow > 0 ? { payment: { amountPaisa: paidNow, source } } : {}),
         },
@@ -187,21 +193,7 @@ export function PurchasesAdmin() {
                   <select
                     className="input"
                     value={l.ingredientId}
-                    onChange={(e) => {
-                      const next = byId.get(e.target.value);
-                      patch(i, {
-                        ingredientId: e.target.value,
-                        ...(next && !l.unitCost
-                          ? {
-                              unitCost: String(
-                                Math.round(
-                                  Number(next.avgCostPerBase) * Number(next.purchaseToBase),
-                                ) / 100,
-                              ),
-                            }
-                          : {}),
-                      });
-                    }}
+                    onChange={(e) => patch(i, { ingredientId: e.target.value })}
                     aria-label={`${t('purchasePage.line')} ${i + 1}`}
                   >
                     <option value="">{t('stockUi.choose')}</option>
@@ -231,12 +223,15 @@ export function PurchasesAdmin() {
                     className="input"
                     inputMode="decimal"
                     value={l.unitCost}
+                    placeholder={
+                      item ? t('stockUi.lastPrice', { price: formatRs(item.pricePaisa) }) : ''
+                    }
                     onChange={(e) => patch(i, { unitCost: e.target.value.replace(/[^\d.]/g, '') })}
                     aria-label={`${t('purchasePage.unitCost')} ${i + 1}`}
                   />
                 </label>
                 <span className="money w-28 pb-2 text-end font-semibold">
-                  {ltr(formatRs(lineTotal(l)))}
+                  {ltr(formatRs(lineTotal(l, byId)))}
                 </span>
                 {lines.length > 1 && (
                   <button
