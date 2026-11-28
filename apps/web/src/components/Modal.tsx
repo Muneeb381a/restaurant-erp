@@ -25,20 +25,25 @@ export function Modal({
   const { t } = useTranslation();
   const panel = useRef<HTMLDivElement>(null);
 
+  // The latest onClose, without making the effect below depend on it: a parent that passes a new function on every render
+  // (every refresh of the page behind) must not move the focus back to the first field while someone is typing in another.
+  const closing = useRef(onClose);
+  closing.current = onClose;
+
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     panel.current
       ?.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not([data-close])')
       ?.focus();
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && dismissible) onClose();
+      if (e.key === 'Escape' && dismissible) closing.current();
     };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
       previous?.focus?.();
     };
-  }, [onClose, dismissible]);
+  }, [dismissible]);
 
   const width = size === 'sm' ? 'sm:max-w-sm' : size === 'lg' ? 'sm:max-w-3xl' : 'sm:max-w-lg';
   return (

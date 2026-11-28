@@ -7,8 +7,8 @@ import type { Ingredient } from '../../../lib/types';
 
 /**
  * A drop-down to choose an item: it shows the chosen one (with what is on the shelf), opens a searchable list grouped by
- * category, and each line shows the stock and the price. Keyboard: arrows, Enter to choose, Escape to close. The list opens
- * in place (it pushes what is below down) so a dialog never clips it.
+ * category, and each line shows the stock and the price. Keyboard: arrows, Enter to choose, Escape to close. The list floats over the form (it does not push anything, so a click
+ * outside it never lands on something that moved).
  */
 export function ItemPicker({
   items,
@@ -82,7 +82,7 @@ export function ItemPicker({
   };
 
   return (
-    <div ref={root} className="space-y-2">
+    <div ref={root} className="relative">
       <button
         type="button"
         role="combobox"
@@ -111,7 +111,7 @@ export function ItemPicker({
       </button>
       {open && (
         <div
-          className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm"
+          className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-lg"
           onKeyDown={onKey}
         >
           <div className="relative border-b border-slate-200 p-2">

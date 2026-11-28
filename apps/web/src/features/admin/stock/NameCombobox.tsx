@@ -77,7 +77,15 @@ export function NameCombobox({
   };
 
   return (
-    <div ref={root} className="space-y-2" onKeyDown={onKey}>
+    <div
+      ref={root}
+      className="relative"
+      onKeyDown={onKey}
+      onBlur={(e) => {
+        // Tab (or any move of the focus) to something outside closes the list
+        if (!root.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <input
         className="input"
         role="combobox"
@@ -99,7 +107,7 @@ export function NameCombobox({
         <ul
           role="listbox"
           aria-label={t('stockUi.suggestions')}
-          className="max-h-64 overflow-auto rounded-xl border border-slate-300 bg-white py-1 shadow-sm"
+          className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-auto rounded-xl border border-slate-300 bg-white py-1 shadow-lg"
         >
           {groups.map(([cat, list]) => (
             <li key={cat} role="presentation">

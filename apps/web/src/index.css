@@ -261,6 +261,22 @@ html[lang='ur'] body {
     @apply bg-emerald-700 text-white shadow-sm hover:bg-emerald-700;
   }
 
+  /* the side menu scrolls without a heavy scrollbar: thin, quiet, no arrow buttons */
+  .nav-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+  }
+  .nav-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  .nav-scroll::-webkit-scrollbar-button {
+    display: none;
+  }
+  .nav-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.18);
+  }
+
   /* ── page furniture */
   .page-title {
     @apply text-2xl font-semibold tracking-tight text-slate-900;
