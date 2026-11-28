@@ -744,3 +744,116 @@ describe('database guards', () => {
     ).rejects.toBeTruthy();
   });
 });
+
+describe('stock categories and what a supplier supplies', () => {
+  it('suggests a starting list once, makes and renames categories, never repeats a name', async () => {
+    const first = await api(store).post('/inventory/categories/suggested');
+    expect(first.status).toBe(201);
+    expect(first.body.added).toBeGreaterThanOrEqual(10);
+    expect(first.body.items.map((c: Json) => c.name)).toContain('Spices & masala');
+    const again = await api(store).post('/inventory/categories/suggested');
+    expect(again.status).toBe(200);
+    expect(again.body.added).toBe(0);
+
+    const made = await api(store).post('/inventory/categories', { name: 'Sauces' });
+    expect(made.status).toBe(201);
+    // the same name in other letters is the same category, not a second one
+    const same = await api(store).post('/inventory/categories', { name: '  sauces ' });
+    expect(same.body.id).toBe(made.body.id);
+
+    const clash = await api(store).patch(`/inventory/categories/${made.body.id}`, {
+      name: 'spices & MASALA',
+    });
+    expect(clash.status).toBe(409);
+    expect(clash.body.code).toBe('CATEGORY_EXISTS');
+    const renamed = await api(store).patch(`/inventory/categories/${made.body.id}`, {
+      name: 'Sauces & pastes',
+    });
+    expect(renamed.body.name).toBe('Sauces & pastes');
+    expect((await api(cashier).post('/inventory/categories', { name: 'x' })).status).toBe(403);
+  });
+
+  it('an ingredient is put in a category by id or by name, and follows a rename', async () => {
+    const cats = (await api(store).get('/inventory/categories')).body.items as Json[];
+    const spices = cats.find((c) => c.name === 'Spices & masala')!;
+    const a = await api(store).post('/inventory/ingredients', {
+      name: 'Chicken masala',
+      categoryId: spices.id,
+      baseUom: 'g',
+      purchaseUom: 'packet',
+      purchaseToBase: 200,
+    });
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    expect(a.body).toMatchObject({ categoryId: spices.id, category: 'Spices & masala' });
+    // by name: an existing category is reused, a new one is made
+    const b = await api(store).post('/inventory/ingredients', {
+      name: 'Cola 1.5 L',
+      category: 'drinks & BOTTLES',
+      baseUom: 'pcs',
+      purchaseUom: 'carton',
+      purchaseToBase: 6,
+    });
+    const drinks = cats.find((c) => c.name === 'Drinks & bottles')!;
+    expect(b.body.categoryId).toBe(drinks.id);
+    const c = await api(store).post('/inventory/ingredients', {
+      name: 'Zafran',
+      category: 'Brand new',
+      baseUom: 'g',
+      purchaseUom: 'g',
+      purchaseToBase: 1,
+    });
+    expect(c.body.category).toBe('Brand new');
+    expect(c.body.categoryId).toBeTruthy();
+    // a rename reaches the items
+    await api(store).patch(`/inventory/categories/${spices.id}`, { name: 'Masala & spices' });
+    const after = (await api(store).get('/inventory/ingredients')).body.items.find(
+      (i: Json) => i.id === a.body.id,
+    );
+    expect(after.category).toBe('Masala & spices');
+    // moving an item and clearing its category
+    const moved = await api(store).patch(`/inventory/ingredients/${a.body.id}`, {
+      categoryId: drinks.id,
+    });
+    expect(moved.body.categoryId).toBe(drinks.id);
+    const cleared = await api(store).patch(`/inventory/ingredients/${a.body.id}`, {
+      categoryId: null,
+    });
+    expect(cleared.body.categoryId).toBeNull();
+    expect(
+      (
+        await api(store).patch(`/inventory/ingredients/${a.body.id}`, {
+          categoryId: '00000000-0000-4000-8000-000000000000',
+        })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('a supplier says which categories it supplies; the set can be replaced', async () => {
+    const cats = (await api(store).get('/inventory/categories')).body.items as Json[];
+    const meat = cats.find((c) => c.name === 'Meat & chicken')!;
+    const dairy = cats.find((c) => c.name === 'Dairy & eggs')!;
+    const s = await api(store).post('/suppliers', {
+      name: 'Ali Butcher',
+      categoryIds: [meat.id, meat.id, dairy.id],
+    });
+    expect(s.status, JSON.stringify(s.body)).toBe(201);
+    expect([...s.body.categoryIds].sort()).toEqual([dairy.id, meat.id].sort());
+    const only = await api(store).patch(`/suppliers/${s.body.id}`, { categoryIds: [meat.id] });
+    expect(only.body.categoryIds).toEqual([meat.id]);
+    const listed = (await api(store).get('/suppliers')).body.items.find(
+      (x: Json) => x.id === s.body.id,
+    );
+    expect(listed.categoryIds).toEqual([meat.id]);
+    // renaming only the name keeps the categories
+    const renamed = await api(store).patch(`/suppliers/${s.body.id}`, { name: 'Ali & Sons' });
+    expect(renamed.body.categoryIds).toEqual([meat.id]);
+    expect(
+      (
+        await api(store).post('/suppliers', {
+          name: 'Bad',
+          categoryIds: ['00000000-0000-4000-8000-000000000000'],
+        })
+      ).status,
+    ).toBe(400);
+  });
+});

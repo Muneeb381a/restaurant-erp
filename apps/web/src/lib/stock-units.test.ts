@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   costPerUnitPaisa,
   displayQty,
+  displayStock,
+  itemsForSupplier,
+  packOf,
+  plural,
+  priceLabel,
+  unitsFor,
   fromBase,
   levelPercent,
   roundBuy,
@@ -106,5 +112,76 @@ describe('the shopping list', () => {
         '- Eggs: 56 pcs  (have 4 pcs)',
       ].join('\n'),
     );
+  });
+});
+
+describe('packs: packets and cartons', () => {
+  const masala = {
+    baseUom: 'g' as const,
+    purchaseUom: 'packet',
+    purchaseToBase: '200',
+    onHand: '3400',
+    avgCostPerBase: '0.75',
+  };
+  const cola = {
+    baseUom: 'pcs' as const,
+    purchaseUom: 'carton',
+    purchaseToBase: 24,
+    onHand: 30,
+    avgCostPerBase: '90',
+  };
+  const chicken = {
+    baseUom: 'g' as const,
+    purchaseUom: 'kg',
+    purchaseToBase: '1000',
+    onHand: '14800',
+    avgCostPerBase: '180',
+  };
+
+  it('knows a pack from a plain unit', () => {
+    expect(packOf(masala)).toEqual({ label: 'packet', factor: 200 });
+    expect(packOf(cola)).toEqual({ label: 'carton', factor: 24 });
+    expect(packOf(chicken)).toBeNull();
+    expect(packOf({ ...chicken, purchaseUom: 'dozen', purchaseToBase: 12 })).toBeNull();
+    expect(packOf({ ...cola, purchaseToBase: 1 })).toBeNull();
+    expect(packOf({ ...cola, purchaseUom: '' })).toBeNull();
+  });
+  it('shows packs with the weight or count under them', () => {
+    expect(displayStock(masala)).toEqual({ main: '17 packets', sub: '3.4 kg' });
+    expect(displayStock(cola)).toEqual({ main: '1.25 cartons', sub: '30 pcs' });
+    expect(displayStock({ ...cola, onHand: 24 })).toEqual({ main: '1 carton', sub: '24 pcs' });
+    expect(displayStock(chicken)).toEqual({ main: '14.8 kg', sub: null });
+  });
+  it('types a quantity in packs first, then in kg / g', () => {
+    expect(unitsFor(masala).map((u) => u.label)).toEqual(['packet', 'kg', 'g']);
+    expect(unitsFor(chicken).map((u) => u.label)).toEqual(['kg', 'g']);
+    expect(unitsFor(cola).map((u) => u.label)).toEqual(['carton', 'pcs', 'dozen']);
+  });
+  it('prices per pack or per kg', () => {
+    expect(priceLabel(masala)).toEqual({ paisa: 150, unit: 'packet' });
+    expect(priceLabel(cola)).toEqual({ paisa: 2160, unit: 'carton' });
+    expect(priceLabel(chicken)).toEqual({ paisa: 180000, unit: 'kg' });
+  });
+  it('pluralises a label', () => {
+    expect(plural('packet', 2)).toBe('packets');
+    expect(plural('packet', 1)).toBe('packet');
+    expect(plural('bags', 3)).toBe('bags');
+  });
+});
+
+describe('items for a supplier', () => {
+  const items = [
+    { id: 'a', categoryId: 'meat' },
+    { id: 'b', categoryId: 'spice' },
+    { id: 'c', categoryId: null },
+  ];
+  it('offers the categories it supplies', () => {
+    expect(itemsForSupplier(items, ['meat'], false).map((i) => i.id)).toEqual(['a']);
+    expect(itemsForSupplier(items, ['meat', 'spice'], false).map((i) => i.id)).toEqual(['a', 'b']);
+  });
+  it('offers everything when the supplier has no categories, or when asked', () => {
+    expect(itemsForSupplier(items, [], false)).toHaveLength(3);
+    expect(itemsForSupplier(items, undefined, false)).toHaveLength(3);
+    expect(itemsForSupplier(items, ['meat'], true)).toHaveLength(3);
   });
 });

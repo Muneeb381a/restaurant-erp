@@ -31,7 +31,8 @@ test('simple stock: no recipes screen, no recipe warnings; add, buy, use and cou
   await d.getByLabel('Opening quantity').fill('20');
   await d.getByLabel('Opening price').fill('300');
   await d.getByLabel('Reorder level').fill('10');
-  await d.getByText('More options').click();
+  // no recipe questions (usable %, prepared in-house) while recipes are off
+  await expect(d.getByText('More options')).toHaveCount(0);
   await expect(d.getByText('Prepared in-house')).toHaveCount(0);
   await d.getByRole('button', { name: 'Create' }).click();
   const row = page.getByTestId('ingredient-Basmati rice');

@@ -1,0 +1,102 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Adding the things a restaurant really stocks: packets of masala, cartons of bottles. Categories first (one tap for the
+ * usual list), items picked from the common list, packs counted as packs, and a supplier that says what it supplies.
+ */
+test.describe.configure({ mode: 'serial' });
+
+async function login(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Username').fill('owner');
+  for (const d of '1234') await page.getByRole('button', { name: d, exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Tables', exact: true })).toBeVisible();
+}
+
+test('the usual categories are added with one tap, and an item is picked from the common list as packs', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/admin/stock');
+
+  await page.getByRole('button', { name: 'Categories', exact: true }).click();
+  const cats = page.getByRole('dialog', { name: 'Categories' });
+  await cats.getByRole('button', { name: 'Add the usual categories' }).click();
+  await expect(cats.getByLabel('Name of category Spices & masala')).toBeVisible();
+  await expect(cats.getByLabel('Name of category Drinks & bottles')).toBeVisible();
+  await cats.getByRole('button', { name: 'Close' }).first().click();
+
+  // chicken masala: typed, picked from the common items; it fills the category and the pack
+  await page.getByRole('button', { name: /New ingredient/ }).click();
+  const d = page.getByRole('dialog', { name: 'New ingredient' });
+  await d.getByLabel('Name', { exact: true }).fill('chicken mas');
+  await d.getByRole('button', { name: 'Chicken masala', exact: true }).click();
+  await expect(d.getByRole('button', { name: 'Spices & masala' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(d.getByRole('button', { name: /^In packs/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(d.getByLabel('Size of a pack')).toHaveValue('200');
+  await d.getByLabel('Opening quantity').fill('10'); // packets
+  await d.getByLabel('Opening price').fill('150'); // per packet
+  await d.getByLabel('Reorder level').fill('4');
+  await d.getByRole('button', { name: 'Create' }).click();
+  const masala = page.getByTestId('ingredient-Chicken masala');
+  await expect(masala).toContainText('10 packets');
+  await expect(masala).toContainText('2 kg'); // 10 x 200 g
+  await expect(masala).toContainText(/Rs 150\D+packet/);
+  await expect(masala).toContainText('Rs 1,500');
+
+  // bottles: counted in cartons, shown in cartons and bottles
+  await page.getByRole('button', { name: /New ingredient/ }).click();
+  const b = page.getByRole('dialog', { name: 'New ingredient' });
+  await b.getByLabel('Name', { exact: true }).fill('cola 1.5');
+  await b.getByRole('button', { name: 'Cola 1.5 L bottle', exact: true }).click();
+  await b.getByLabel('Opening quantity').fill('3'); // cartons of 6
+  await b.getByLabel('Opening price').fill('900'); // per carton
+  await b.getByRole('button', { name: 'Create' }).click();
+  const cola = page.getByTestId('ingredient-Cola 1.5 L bottle');
+  await expect(cola).toContainText('3 cartons');
+  await expect(cola).toContainText('18 pcs');
+
+  // filter by category
+  await page.getByRole('button', { name: /^Spices & masala/ }).click();
+  await expect(masala).toBeVisible();
+  await expect(cola).toHaveCount(0);
+  await page.getByRole('button', { name: /^All categories/ }).click();
+  await expect(cola).toBeVisible();
+});
+
+test('a supplier says what it supplies, and buying from it offers those items first', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/admin/purchases');
+  await page.getByRole('button', { name: 'New supplier' }).click();
+  const s = page.getByRole('dialog', { name: 'New supplier' });
+  await s.getByLabel('Name').fill('Ali Spices');
+  await s.getByRole('button', { name: 'Spices & masala' }).click();
+  await s.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByTestId('supplier-Ali Spices')).toContainText('Spices & masala');
+
+  await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Ali Spices' });
+  await expect(page.getByText('Showing items from: Spices & masala.')).toBeVisible();
+  const line = page.getByLabel('Ingredient 1');
+  await expect(line.locator('option', { hasText: 'Chicken masala (packet)' })).toHaveCount(1);
+  await expect(line.locator('option', { hasText: 'Cola 1.5 L bottle' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show all items' }).click();
+  await expect(line.locator('option', { hasText: 'Cola 1.5 L bottle' })).toHaveCount(1);
+
+  // stock in from the stock screen: two more packets
+  await page.goto('/admin/stock');
+  await page.getByRole('button', { name: 'Stock in Chicken masala' }).click();
+  const inn = page.getByRole('dialog', { name: 'Stock in' });
+  await inn.getByLabel('Qty').fill('2');
+  await expect(inn.getByTestId('stockin-total')).toContainText('Rs 300');
+  await inn.getByRole('button', { name: 'Add to stock' }).click();
+  await expect(page.getByTestId('ingredient-Chicken masala')).toContainText('12 packets');
+});

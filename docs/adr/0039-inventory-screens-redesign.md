@@ -42,3 +42,20 @@ A shop that has not written recipes did not need the recipe warnings and screens
 - New movement kind `USAGE` ("used in the kitchen", migration phase2 0007, audit `STOCK_USAGE`): it only removes stock,
   needs no reason and is not wastage, so it never shows as a loss in the wastage and staff-meal reports. The
   append-only ledger and its sign trigger are unchanged apart from listing the new kind.
+
+## Addendum: categories, packs and what a supplier supplies (migration phase2 0008)
+Adding "chicken masala" or "cola bottles" had no good way: free-text category, no packs, and nothing tied a supplier to
+what it sells.
+- **Categories are records** (`stock_categories`, unique name per branch ignoring case, never deleted, only switched off);
+  `ingredients.category_id` points to one, and the old text column is kept equal to the name (a rename updates it).
+  Existing typed categories were turned into categories by the migration. `POST /inventory/categories/suggested` adds a
+  starting list for a desi restaurant once (running it again adds nothing). Audit: `STOCK_CATEGORY_CREATE/UPDATE`.
+  Error code `CATEGORY_EXISTS`.
+- **Suppliers** have `supplier_categories` ("What do they supply?"). Buying from a supplier offers the items of its
+  categories first, with "Show all items"; a supplier with no categories offers everything.
+- **Packs** need no schema change: the purchase unit (packet, carton, bottle) with its size is the existing
+  `purchase_uom` + `purchase_to_base`. The screens now show packs as packs ("10 packets", with "2 kg" under it), price per
+  pack, and count and waste in packs (`lib/stock-units.ts`).
+- **New item** is picked from a list of common items (`lib/stock-catalog.ts`: chicken masala = packet of 200 g, cola 1.5 L
+  = carton of 6 ...) or typed; it asks what it is measured by, how it is bought (by the kg / litre / one by one, or in packs
+  of a size), what is on the shelf, and when to warn.

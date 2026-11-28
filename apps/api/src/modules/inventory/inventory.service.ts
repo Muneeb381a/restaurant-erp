@@ -17,6 +17,7 @@ import { withTx, type Queryable } from '../../shared/tx';
 import { writeAudit } from '../audit/audit.service';
 import { drawerPayout } from '../day/shift.service';
 import { openBusinessDay } from '../orders/orders.repo';
+import { findOrCreateCategory, setSupplierCategories, supplierCategoryMap } from './categories';
 import type { Actor } from '../orders/orders.service';
 
 const bad = (message: string, extra?: Record<string, unknown>): AppError =>
@@ -86,6 +87,7 @@ const presentIngredient = (i: Awaited<ReturnType<typeof requireIngredient>>, onH
   name: i.name,
   nameUr: i.name_ur,
   category: i.category,
+  categoryId: i.category_id,
   baseUom: i.base_uom,
   purchaseUom: i.purchase_uom,
   purchaseToBase: i.purchase_to_base,
@@ -133,7 +135,9 @@ export async function listIngredients(
 export interface IngredientInput {
   name: string;
   nameUr?: string | null | undefined;
+  /** The category by name (made if new), or by id. */
   category?: string | null | undefined;
+  categoryId?: string | null | undefined;
   baseUom: 'g' | 'ml' | 'pcs';
   purchaseUom: string;
   purchaseToBase: number | string;
@@ -142,6 +146,35 @@ export interface IngredientInput {
   reorderLevel?: number | string | null | undefined;
   openingQty?: number | string | undefined;
   openingCostPaisaPerPurchase?: number | undefined;
+}
+
+/** The category an ingredient is put in: by id, or by name (made if new); null clears it. */
+async function resolveCategory(
+  q: Queryable,
+  branchId: string,
+  categoryId: string | null | undefined,
+  name: string | null | undefined,
+): Promise<{ id: string; name: string } | null> {
+  if (categoryId) {
+    const c = await q
+      .selectFrom('stock_categories')
+      .select(['id', 'name'])
+      .where('id', '=', categoryId)
+      .where('branch_id', '=', branchId)
+      .executeTakeFirst();
+    if (!c) throw bad('Unknown category');
+    return c;
+  }
+  if (name && name.trim()) {
+    const id = await findOrCreateCategory(q, branchId, name);
+    const c = await q
+      .selectFrom('stock_categories')
+      .select(['id', 'name'])
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    return c;
+  }
+  return null;
 }
 
 export function createIngredient(ctx: AppContext, a: Actor, input: IngredientInput) {
@@ -154,13 +187,15 @@ export function createIngredient(ctx: AppContext, a: Actor, input: IngredientInp
     }
     if (factor <= 0) throw bad('The purchase-to-base factor must be above zero');
     const yieldBps = input.yieldBps ?? 10_000;
+    const category = await resolveCategory(trx, a.branchId, input.categoryId, input.category);
     const ing = await trx
       .insertInto('ingredients')
       .values({
         branch_id: a.branchId,
         name: input.name,
         name_ur: input.nameUr ?? null,
-        category: input.category ?? null,
+        category: category?.name ?? null,
+        category_id: category?.id ?? null,
         base_uom: input.baseUom,
         purchase_uom: input.purchaseUom,
         purchase_to_base: formatScaled(factor, 4),
@@ -208,6 +243,7 @@ export function updateIngredient(
     name?: string;
     nameUr?: string | null;
     category?: string | null;
+    categoryId?: string | null;
     reorderLevel?: number | string | null;
     yieldBps?: number;
     isActive?: boolean;
@@ -215,10 +251,17 @@ export function updateIngredient(
 ) {
   return withTx(ctx.db, async (trx) => {
     const before = await requireIngredient(trx, a.branchId, id, true);
+    const category =
+      patch.categoryId !== undefined || patch.category !== undefined
+        ? await resolveCategory(trx, a.branchId, patch.categoryId, patch.category)
+        : undefined;
     const set = {
       ...(patch.name !== undefined && { name: patch.name }),
       ...(patch.nameUr !== undefined && { name_ur: patch.nameUr }),
-      ...(patch.category !== undefined && { category: patch.category }),
+      ...(category !== undefined && {
+        category: category?.name ?? null,
+        category_id: category?.id ?? null,
+      }),
       ...(patch.reorderLevel !== undefined && {
         reorder_level: patch.reorderLevel === null ? null : fromMilli(milli(patch.reorderLevel)),
       }),
@@ -329,6 +372,7 @@ export async function listSuppliers(ctx: AppContext, branchId: string) {
     .where('suppliers.branch_id', '=', branchId)
     .groupBy('supplier_payments.supplier_id')
     .execute();
+  const cats = await supplierCategoryMap(ctx.db, branchId);
   return rows.map((s) => {
     const b = Number(bought.find((x) => x.supplier_id === s.id)?.total ?? 0);
     const p = Number(paid.find((x) => x.supplier_id === s.id)?.total ?? 0);
@@ -338,6 +382,7 @@ export async function listSuppliers(ctx: AppContext, branchId: string) {
       phone: s.phone,
       notes: s.notes,
       isActive: s.is_active,
+      categoryIds: cats.get(s.id) ?? [],
       purchasedPaisa: b,
       paidPaisa: p,
       owedPaisa: b - p,
@@ -348,7 +393,12 @@ export async function listSuppliers(ctx: AppContext, branchId: string) {
 export function createSupplier(
   ctx: AppContext,
   a: Actor,
-  input: { name: string; phone?: string | undefined; notes?: string | undefined },
+  input: {
+    name: string;
+    phone?: string | undefined;
+    notes?: string | undefined;
+    categoryIds?: string[] | undefined;
+  },
 ) {
   return withTx(ctx.db, async (trx) => {
     const row = await trx
@@ -361,8 +411,14 @@ export function createSupplier(
       })
       .returningAll()
       .executeTakeFirstOrThrow();
-    await audit(trx, a, 'SUPPLIER_CREATE', 'supplier', row.id, null, { name: row.name });
-    return row;
+    const categoryIds = input.categoryIds
+      ? await setSupplierCategories(trx, a.branchId, row.id, input.categoryIds)
+      : [];
+    await audit(trx, a, 'SUPPLIER_CREATE', 'supplier', row.id, null, {
+      name: row.name,
+      categoryIds,
+    });
+    return { ...row, categoryIds };
   });
 }
 
@@ -376,6 +432,7 @@ export function updateSupplier(
     phone?: string | null | undefined;
     notes?: string | null | undefined;
     isActive?: boolean | undefined;
+    categoryIds?: string[] | undefined;
   },
 ) {
   return withTx(ctx.db, async (trx) => {
@@ -387,19 +444,29 @@ export function updateSupplier(
       .forUpdate()
       .executeTakeFirst();
     if (!before) throw new AppError(404, 'NOT_FOUND', 'supplier not found');
-    const row = await trx
-      .updateTable('suppliers')
-      .set({
-        ...(input.name !== undefined && { name: input.name }),
-        ...(input.phone !== undefined && { phone: input.phone }),
-        ...(input.notes !== undefined && { notes: input.notes }),
-        ...(input.isActive !== undefined && { is_active: input.isActive }),
-      })
-      .where('id', '=', id)
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    await audit(trx, a, 'SUPPLIER_UPDATE', 'supplier', id, before, row);
-    return row;
+    const set = {
+      ...(input.name !== undefined && { name: input.name }),
+      ...(input.phone !== undefined && { phone: input.phone }),
+      ...(input.notes !== undefined && { notes: input.notes }),
+      ...(input.isActive !== undefined && { is_active: input.isActive }),
+    };
+    const row =
+      Object.keys(set).length > 0
+        ? await trx
+            .updateTable('suppliers')
+            .set(set)
+            .where('id', '=', id)
+            .returningAll()
+            .executeTakeFirstOrThrow()
+        : before;
+    const categoryIds = input.categoryIds
+      ? await setSupplierCategories(trx, a.branchId, id, input.categoryIds)
+      : undefined;
+    await audit(trx, a, 'SUPPLIER_UPDATE', 'supplier', id, before, { ...row, categoryIds });
+    return {
+      ...row,
+      categoryIds: categoryIds ?? (await supplierCategoryMap(trx, a.branchId)).get(id) ?? [],
+    };
   });
 }
 

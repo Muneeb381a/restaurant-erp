@@ -8,15 +8,16 @@ import { api } from '../../lib/api';
 import { formatRs, ltr } from '../../lib/money';
 import { can, useMe, useStockRecipes } from '../../lib/queries';
 import {
-  displayQty,
   levelPercent,
-  priceUnit,
+  displayStock,
+  priceLabel,
   stockState,
-  costPerUnitPaisa,
   type StockState,
 } from '../../lib/stock-units';
 import type { AdminMenu, Ingredient, MarginRow, Supplier } from '../../lib/types';
+import { CategoriesDialog } from './stock/CategoriesDialog';
 import { CountDialog } from './stock/CountDialog';
+import { useStockCategories } from './stock/useCategories';
 import { ShoppingDialog } from './stock/ShoppingDialog';
 import { ItemDialog, NewItemDialog, StockInDialog, WasteDialog } from './stock/StockDialogs';
 import { useIngredients } from './stock/useIngredients';
@@ -44,6 +45,7 @@ type Dialog =
   | { kind: 'item'; item: Ingredient; edit?: boolean }
   | { kind: 'count' }
   | { kind: 'shopping' }
+  | { kind: 'categories' }
   | null;
 
 /**
@@ -95,15 +97,19 @@ export function StockAdmin() {
     low: all.filter((i) => stockState(i) === 'LOW').length,
   };
   const value = all.reduce((n, i) => n + i.stockValuePaisa, 0);
-  const categories = [
-    ...new Set(all.map((i) => i.category).filter((c): c is string => !!c)),
-  ].sort();
+  const stockCategories = useStockCategories();
+  // the categories that hold at least one item (or are all there is), with how many
+  const categories = (stockCategories.data ?? [])
+    .filter((c) => c.isActive)
+    .map((c) => ({ ...c, count: all.filter((i) => i.categoryId === c.id).length }))
+    .filter((c) => c.count > 0);
+  const uncategorised = all.filter((i) => !i.categoryId).length;
   const term = search.trim().toLowerCase();
   const shown = all.filter((i) => {
     const s = stockState(i);
     return (
       (filter === 'ALL' || (filter === 'ATTENTION' ? s !== 'OK' : s === filter)) &&
-      (!category || i.category === category) &&
+      (!category || (category === 'NONE' ? !i.categoryId : i.categoryId === category)) &&
       (!term || `${i.name} ${i.nameUr ?? ''}`.toLowerCase().includes(term))
     );
   });
@@ -220,28 +226,58 @@ export function StockAdmin() {
             </button>
           ))}
         </div>
-        {categories.length > 0 && (
-          <select
-            className="input w-auto"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label={t('stockPage.category')}
+        {write && (
+          <button
+            className="btn-secondary ms-auto"
+            onClick={() => setDialog({ kind: 'categories' })}
           >
-            <option value="">{t('stockUi.allCategories')}</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            {t('stockUi.categories')}
+          </button>
         )}
         {write && counts.low + counts.out > 0 && (
-          <button className="btn-secondary ms-auto" onClick={() => setDialog({ kind: 'shopping' })}>
+          <button className="btn-secondary" onClick={() => setDialog({ kind: 'shopping' })}>
             <Icon name="receipt" size={18} />
             {t('stockUi.shopping')} ({counts.low + counts.out})
           </button>
         )}
       </div>
+
+      {categories.length > 0 && (
+        <div
+          className="-mt-1 flex gap-2 overflow-x-auto pb-1"
+          role="group"
+          aria-label={t('stockPage.category')}
+        >
+          <button
+            className="seg-item shrink-0 border border-slate-300 bg-white"
+            aria-pressed={category === ''}
+            onClick={() => setCategory('')}
+          >
+            {t('stockUi.allCategories')}
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              className="seg-item shrink-0 border border-slate-300 bg-white"
+              aria-pressed={category === c.id}
+              onClick={() => setCategory(category === c.id ? '' : c.id)}
+            >
+              {c.name}
+              <span className="ms-1.5 opacity-70">{c.count}</span>
+            </button>
+          ))}
+          {uncategorised > 0 && (
+            <button
+              className="seg-item shrink-0 border border-slate-300 bg-white"
+              aria-pressed={category === 'NONE'}
+              onClick={() => setCategory(category === 'NONE' ? '' : 'NONE')}
+            >
+              {t('stockUi.noCategory')}
+              <span className="ms-1.5 opacity-70">{uncategorised}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {list.isPending && <Loader />}
       {list.isSuccess && all.length === 0 && (
@@ -283,8 +319,7 @@ export function StockAdmin() {
                   {i.category && <span className="chip-mute">{i.category}</span>}
                 </span>
                 <span className="text-sm text-slate-500">
-                  {ltr(formatRs(costPerUnitPaisa(i.avgCostPerBase, i.baseUom)))} /{' '}
-                  {priceUnit(i.baseUom)}
+                  {ltr(formatRs(priceLabel(i).paisa))} / {priceLabel(i).unit}
                 </span>
               </button>
 
@@ -293,7 +328,12 @@ export function StockAdmin() {
                   <span
                     className={`money text-lg font-semibold ${state === 'OUT' ? 'text-rose-700' : ''}`}
                   >
-                    {ltr(displayQty(i.onHand, i.baseUom))}
+                    {ltr(displayStock(i).main)}
+                    {displayStock(i).sub && (
+                      <span className="block text-xs font-normal text-slate-500">
+                        {ltr(displayStock(i).sub!)}
+                      </span>
+                    )}
                   </span>
                   <span className={TONE[state]}>
                     {state === 'OK'
@@ -385,6 +425,7 @@ export function StockAdmin() {
       {dialog?.kind === 'count' && (
         <CountDialog ingredients={all} onClose={() => setDialog(null)} onDone={refresh} />
       )}
+      {dialog?.kind === 'categories' && <CategoriesDialog onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shopping' && (
         <ShoppingDialog
           items={all}

@@ -299,6 +299,7 @@ export interface Ingredients {
   base_uom: string;
   branch_id: string;
   category: string | null;
+  category_id: string | null;
   id: Generated<string>;
   is_active: Generated<boolean>;
   is_prep: Generated<boolean>;
@@ -789,6 +790,21 @@ export interface SupplierPayments {
   supplier_id: string;
 }
 
+export interface StockCategories {
+  branch_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  name: string;
+  name_ur: string | null;
+  sort: Generated<number>;
+}
+
+export interface SupplierCategories {
+  category_id: string;
+  supplier_id: string;
+}
+
 export interface Suppliers {
   branch_id: string;
   id: Generated<string>;
@@ -1113,6 +1129,8 @@ export interface DB {
   stocktake_lines: StocktakeLines;
   stocktakes: Stocktakes;
   supplier_payments: SupplierPayments;
+  stock_categories: StockCategories;
+  supplier_categories: SupplierCategories;
   suppliers: Suppliers;
   tax_categories: TaxCategories;
   tax_rules: TaxRules;

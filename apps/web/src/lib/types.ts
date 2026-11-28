@@ -537,6 +537,7 @@ export interface Ingredient {
   name: string;
   nameUr: string | null;
   category: string | null;
+  categoryId: string | null;
   baseUom: 'g' | 'ml' | 'pcs';
   purchaseUom: string;
   purchaseToBase: string;
@@ -558,6 +559,18 @@ export interface Supplier {
   purchasedPaisa: number;
   paidPaisa: number;
   owedPaisa: number;
+  /** the stock categories this supplier supplies */
+  categoryIds?: string[];
+}
+/** A stock category: Meat, Spices and masala, Drinks and bottles ... */
+export interface StockCategory {
+  id: string;
+  name: string;
+  nameUr: string | null;
+  sort: number;
+  isActive: boolean;
+  /** active ingredients in it */
+  items: number;
 }
 export interface PurchaseRow {
   id: string;

@@ -125,3 +125,80 @@ export function shoppingText(restaurant: string, date: string, items: ShoppingIt
     });
   return [`${restaurant} - shopping list ${date}`, '', ...lines].join('\n');
 }
+
+// ───────────────────────────── packs: packets, cartons, bottles ─────────────────────────────
+
+/** What an ingredient is bought in, as far as the screens need to know. */
+export interface PackLike {
+  baseUom: BaseUom;
+  purchaseUom: string;
+  purchaseToBase: number | string;
+}
+
+const PLAIN_UNITS = new Set([
+  'kg',
+  'g',
+  'l',
+  'litre',
+  'liter',
+  'ml',
+  'piece',
+  'pieces',
+  'pc',
+  'pcs',
+  'dozen',
+]);
+
+/** The pack (packet of 200 g, carton of 12) when the item is bought in one; null for kg / litre / piece / dozen. */
+export function packOf(i: PackLike): UnitChoice | null {
+  const factor = Number(i.purchaseToBase);
+  const label = i.purchaseUom.trim();
+  if (!label || !(factor > 1) || PLAIN_UNITS.has(label.toLowerCase())) return null;
+  return { label, factor };
+}
+
+/** "packet" -> "packets" (a quantity of exactly 1 stays singular). */
+export const plural = (label: string, n: number): string =>
+  n === 1 || /s$/i.test(label) ? label : `${label}s`;
+
+/** The units a quantity can be typed in: the pack first (when there is one), then kg / g, litre / ml, pieces. */
+export function unitsFor(i: PackLike): UnitChoice[] {
+  const pack = packOf(i);
+  return [...(pack ? [pack] : []), ...unitChoices(i.baseUom)];
+}
+
+/** What is on the shelf: "17 packets" with "3.4 kg" under it, or just "14.8 kg". */
+export function displayStock(i: PackLike & { onHand: number | string }): {
+  main: string;
+  sub: string | null;
+} {
+  const pack = packOf(i);
+  const base = displayQty(i.onHand, i.baseUom);
+  if (!pack) return { main: base, sub: null };
+  const n = Number(i.onHand) / pack.factor;
+  return { main: `${trimNumber(n)} ${plural(pack.label, Math.abs(n))}`, sub: base };
+}
+
+/** What one shop unit costs, in paisa, and what it is called: per packet, per carton, per kg ... */
+export function priceLabel(i: PackLike & { avgCostPerBase: number | string }): {
+  paisa: number;
+  unit: string;
+} {
+  const pack = packOf(i);
+  if (pack) return { paisa: Math.round(Number(i.avgCostPerBase) * pack.factor), unit: pack.label };
+  return { paisa: costPerUnitPaisa(i.avgCostPerBase, i.baseUom), unit: priceUnit(i.baseUom) };
+}
+
+/**
+ * The items to offer when buying from a supplier: those in the categories it supplies. A supplier with no categories
+ * (or "show all") gets every item.
+ */
+export function itemsForSupplier<T extends { categoryId: string | null }>(
+  items: readonly T[],
+  supplierCategoryIds: readonly string[] | undefined,
+  showAll: boolean,
+): T[] {
+  if (showAll || !supplierCategoryIds || supplierCategoryIds.length === 0) return [...items];
+  const wanted = new Set(supplierCategoryIds);
+  return items.filter((i) => i.categoryId !== null && wanted.has(i.categoryId));
+}

@@ -32,6 +32,12 @@ import {
   startStocktake,
   updateIngredient,
 } from './inventory.service';
+import {
+  addSuggestedCategories,
+  createCategory,
+  listCategories,
+  updateCategory,
+} from './categories';
 
 const qty = z.union([
   z.number().positive().max(1_000_000_000),
@@ -76,6 +82,52 @@ export function inventoryRouter(ctx: AppContext): Router {
     return q;
   };
 
+  // ── categories
+  r.get(
+    '/inventory/categories',
+    ...view,
+    asyncHandler(async (req, res) => {
+      res.json({ items: await listCategories(ctx.db, req.branchId!) });
+    }),
+  );
+  r.post(
+    '/inventory/categories',
+    ...stock,
+    asyncHandler(async (req, res) => {
+      const body = z
+        .object({ name: text(40), nameUr: z.string().trim().max(60).nullable().optional() })
+        .strict()
+        .parse(req.body);
+      res.status(201).json(await createCategory(ctx, await actor(req), body));
+    }),
+  );
+  r.post(
+    '/inventory/categories/suggested',
+    ...stock,
+    asyncHandler(async (req, res) => {
+      const out = await addSuggestedCategories(ctx, await actor(req));
+      res
+        .status(out.added > 0 ? 201 : 200)
+        .json({ ...out, items: await listCategories(ctx.db, req.branchId!) });
+    }),
+  );
+  r.patch(
+    '/inventory/categories/:id',
+    ...stock,
+    asyncHandler(async (req, res) => {
+      const body = z
+        .object({
+          name: text(40).optional(),
+          nameUr: z.string().trim().max(60).nullable().optional(),
+          sort: z.number().int().min(0).max(10_000).optional(),
+          isActive: z.boolean().optional(),
+        })
+        .strict()
+        .parse(req.body);
+      res.json(await updateCategory(ctx, await actor(req), idParam.parse(req.params).id, body));
+    }),
+  );
+
   // ── ingredients and stock
   r.get(
     '/inventory/ingredients',
@@ -104,6 +156,7 @@ export function inventoryRouter(ctx: AppContext): Router {
           name: text(120),
           nameUr: z.string().trim().max(120).nullable().optional(),
           category: z.string().trim().max(40).nullable().optional(),
+          categoryId: z.string().uuid().nullable().optional(),
           baseUom: z.enum(['g', 'ml', 'pcs']),
           purchaseUom: text(30),
           purchaseToBase: z.union([
@@ -130,6 +183,7 @@ export function inventoryRouter(ctx: AppContext): Router {
           name: text(120).optional(),
           nameUr: z.string().trim().max(120).nullable().optional(),
           category: z.string().trim().max(40).nullable().optional(),
+          categoryId: z.string().uuid().nullable().optional(),
           reorderLevel: qty.nullable().optional(),
           yieldBps: z.number().int().min(1).max(10_000).optional(),
           isActive: z.boolean().optional(),
@@ -253,6 +307,7 @@ export function inventoryRouter(ctx: AppContext): Router {
           name: text(120),
           phone: z.string().trim().max(30).optional(),
           notes: z.string().trim().max(300).optional(),
+          categoryIds: z.array(z.string().uuid()).max(30).optional(),
         })
         .strict()
         .parse(req.body);
@@ -270,6 +325,7 @@ export function inventoryRouter(ctx: AppContext): Router {
           phone: z.string().trim().max(30).nullable().optional(),
           notes: z.string().trim().max(300).nullable().optional(),
           isActive: z.boolean().optional(),
+          categoryIds: z.array(z.string().uuid()).max(30).optional(),
         })
         .strict()
         .parse(req.body);

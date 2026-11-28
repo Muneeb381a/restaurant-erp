@@ -9,6 +9,9 @@ import { can, useMe } from '../../lib/queries';
 import type { Ingredient, PurchaseRow, Supplier } from '../../lib/types';
 import { useIngredients } from './stock/useIngredients';
 import { Dialog, ErrorText, Field, PageHead, Toggle } from './ui';
+import { SupplierCategories } from './stock/SupplierCategories';
+import { useStockCategories } from './stock/useCategories';
+import { itemsForSupplier } from '../../lib/stock-units';
 
 const SOURCES = ['DRAWER_CASH', 'OWNER_CASH', 'BANK'] as const;
 const newKey = (): string => `ui-${crypto.randomUUID()}`;
@@ -47,6 +50,8 @@ export function PurchasesAdmin() {
   const canPay = can(me.data, 'expense.manage');
 
   const [supplierId, setSupplierId] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const categories = useStockCategories();
   const [invoice, setInvoice] = useState('');
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [paidAll, setPaidAll] = useState(false);
@@ -58,6 +63,18 @@ export function PurchasesAdmin() {
   const key = useRef(newKey());
 
   const byId = new Map<string, Ingredient>((ingredients.data ?? []).map((i) => [i.id, i]));
+  const chosenSupplier = (suppliers.data ?? []).find((x) => x.id === supplierId);
+  const offered = itemsForSupplier(
+    (ingredients.data ?? []).filter((x) => x.isActive),
+    chosenSupplier?.categoryIds,
+    showAll,
+  );
+  const filtered = (chosenSupplier?.categoryIds ?? []).length > 0 && !showAll;
+  const categoryNames = (ids: string[]): string =>
+    (categories.data ?? [])
+      .filter((c) => ids.includes(c.id))
+      .map((c) => c.name)
+      .join(', ');
   const total = lines.reduce((n, l) => n + lineTotal(l), 0);
   const paidNow = !canPay ? 0 : paidAll ? total : (parseRs(paid || '0') ?? 0);
   const valid =
@@ -145,6 +162,20 @@ export function PurchasesAdmin() {
             <input className="input" value={invoice} onChange={(e) => setInvoice(e.target.value)} />
           </Field>
         </div>
+        {chosenSupplier && (chosenSupplier.categoryIds ?? []).length > 0 && (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            {filtered
+              ? t('stockUi.showingFrom', { names: categoryNames(chosenSupplier.categoryIds ?? []) })
+              : t('stockUi.showingAll')}
+            <button
+              type="button"
+              className="font-semibold text-emerald-800"
+              onClick={() => setShowAll(!showAll)}
+            >
+              {filtered ? t('stockUi.showAllItems') : t('stockUi.onlyTheirs')}
+            </button>
+          </p>
+        )}
 
         <ul className="space-y-2">
           {lines.map((l, i) => {
@@ -174,13 +205,11 @@ export function PurchasesAdmin() {
                     aria-label={`${t('purchasePage.line')} ${i + 1}`}
                   >
                     <option value="">{t('stockUi.choose')}</option>
-                    {(ingredients.data ?? [])
-                      .filter((x) => x.isActive)
-                      .map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name} ({x.purchaseUom})
-                        </option>
-                      ))}
+                    {offered.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name} ({x.purchaseUom})
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="w-28 space-y-1">
@@ -332,6 +361,17 @@ export function PurchasesAdmin() {
                         {s.phone}
                       </span>
                     )}
+                    {(s.categoryIds ?? []).length > 0 && (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        {(categories.data ?? [])
+                          .filter((c) => (s.categoryIds ?? []).includes(c.id))
+                          .map((c) => (
+                            <span key={c.id} className="chip-mute">
+                              {c.name}
+                            </span>
+                          ))}
+                      </span>
+                    )}
                   </span>
                   <span
                     className={`money font-semibold ${s.owedPaisa > 0 ? 'text-rose-700' : 'text-slate-500'}`}
@@ -403,6 +443,7 @@ function SupplierDialog({
   const [phone, setPhone] = useState(supplier?.phone ?? '');
   const [notes, setNotes] = useState(supplier?.notes ?? '');
   const [active, setActive] = useState(supplier?.isActive ?? true);
+  const [categoryIds, setCategoryIds] = useState<string[]>(supplier?.categoryIds ?? []);
   const create = useMutation({
     mutationFn: () =>
       supplier
@@ -413,11 +454,16 @@ function SupplierDialog({
               phone: phone.trim() || null,
               notes: notes.trim() || null,
               isActive: active,
+              categoryIds,
             },
           })
         : api('/suppliers', {
             method: 'POST',
-            body: { name: name.trim(), ...(phone.trim() ? { phone: phone.trim() } : {}) },
+            body: {
+              name: name.trim(),
+              ...(phone.trim() ? { phone: phone.trim() } : {}),
+              categoryIds,
+            },
           }),
     onSuccess: () => {
       onDone();
@@ -441,6 +487,7 @@ function SupplierDialog({
         <Field label={t('purchasePage.phone')}>
           <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
+        <SupplierCategories value={categoryIds} onChange={setCategoryIds} />
         {supplier && (
           <>
             <Field label={t('purchasePage.notes')}>

@@ -75,6 +75,7 @@ Errors are RFC 7807 `application/problem+json` with a stable `code`. Codes are n
 | `PIN_WRONG` | 400 | Wrong clock-in PIN (never 401: the web app treats 401 as an expired session); `triesLeft` says how many remain |
 | `PIN_LOCKED` | 429 | Five wrong PINs: that person is locked out of the clock screen for 5 minutes |
 | `HOLIDAY_EXISTS` | 409 | That date is already a holiday |
+| `CATEGORY_EXISTS` | 409 | There is already a stock category with that name |
 | `LEAVE_OVERLAP` | 409 | The person already has leave on some of those days |
 | `LEAVE_BALANCE_EXCEEDED` | 409 | Not enough leave of that kind is left (`remainingHalfDays`, `requestedHalfDays`) |
 | `LEAVE_OVERLAPS_ATTENDANCE` | 409 | Approval refused: they are marked present on a day of the leave (`date`) |

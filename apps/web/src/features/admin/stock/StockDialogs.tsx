@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../../components/Icon';
@@ -6,17 +6,23 @@ import { Modal } from '../../../components/Modal';
 import { toast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
 import { formatRs, ltr, parseRs } from '../../../lib/money';
+import { STOCK_CATALOG, searchCatalog, type CatalogItem } from '../../../lib/stock-catalog';
 import {
-  costPerUnitPaisa,
   displayQty,
   fromBase,
-  priceUnit,
+  plural,
+  priceLabel,
   stockState,
   toBase,
-  unitChoices,
+  unitsFor,
+  displayStock,
+  itemsForSupplier,
+  type BaseUom,
+  type UnitChoice,
 } from '../../../lib/stock-units';
 import type { Ingredient, Supplier } from '../../../lib/types';
 import { ErrorText, Field, Toggle } from '../ui';
+import { useStockCategories } from './useCategories';
 
 const newKey = (): string => `ui-${crypto.randomUUID()}`;
 
@@ -26,14 +32,14 @@ export const pricePerPurchaseUnit = (i: Ingredient): number =>
 
 // ───────────────────────────── a new ingredient ─────────────────────────────
 
-const KINDS = [
-  { key: 'weight', base: 'g', unit: 'kg', factor: 1000, icon: 'box' },
-  { key: 'liquid', base: 'ml', unit: 'litre', factor: 1000, icon: 'box' },
-  { key: 'count', base: 'pcs', unit: 'piece', factor: 1, icon: 'box' },
-  { key: 'dozen', base: 'pcs', unit: 'dozen', factor: 12, icon: 'box' },
-] as const;
+const PACK_NAMES = ['packet', 'carton', 'bottle', 'box', 'bag', 'tin', 'dozen'] as const;
+const MEASURES: BaseUom[] = ['g', 'ml', 'pcs'];
 
-/** Four questions: what is it, how is it bought, how much is there now, when should it warn. Everything else is tucked away. */
+/**
+ * Making an item takes a few taps: pick it from the common list (or type it), pick its category, say what it is
+ * measured by and how it is bought (by the kg, or in packets / cartons / bottles of a size), what is on the shelf now,
+ * and when to warn. Everything else is tucked away.
+ */
 export function NewItemDialog({
   recipes,
   onClose,
@@ -45,26 +51,67 @@ export function NewItemDialog({
   onDone: () => void;
 }) {
   const { t } = useTranslation();
+  const categories = useStockCategories();
+  const qc = useQueryClient();
   const [name, setName] = useState('');
-  const [kind, setKind] = useState<(typeof KINDS)[number]>(KINDS[0]);
+  const [categoryId, setCategoryId] = useState('');
+  /** a category that does not exist yet (picked from the common list, or typed here): the server makes it */
+  const [categoryName, setCategoryName] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [measure, setMeasure] = useState<BaseUom>('g');
+  const [inPacks, setInPacks] = useState(false);
+  const [packLabel, setPackLabel] = useState('packet');
+  const [packSize, setPackSize] = useState('');
   const [have, setHave] = useState('');
   const [price, setPrice] = useState('');
   const [warn, setWarn] = useState('');
+  const [showList, setShowList] = useState(false);
   const [more, setMore] = useState(false);
-  const [category, setCategory] = useState('');
   const [yieldPct, setYieldPct] = useState('100');
   const [isPrep, setIsPrep] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
+  const cats = (categories.data ?? []).filter((c) => c.isActive);
+  const suggestions = searchCatalog(name).filter(
+    (c) => c.name.toLowerCase() !== name.trim().toLowerCase(),
+  );
+
+  // what one shop unit is: kg / litre / piece, or the pack and how much it holds
+  const size = Number(packSize);
+  const unit: UnitChoice | null = inPacks
+    ? packLabel.trim() && size > 1
+      ? { label: packLabel.trim(), factor: size }
+      : null
+    : {
+        label: measure === 'g' ? 'kg' : measure === 'ml' ? 'litre' : 'piece',
+        factor: measure === 'pcs' ? 1 : 1000,
+      };
+  const contentUnit = measure === 'pcs' ? t('stockUi.pieces') : measure;
+
   const haveNum = Number(have);
   const priceRs = parseRs(price);
-  const warnBase = warn.trim() ? toBase(warn, kind.factor) : null;
+  const warnBase = warn.trim() && unit ? toBase(warn, unit.factor) : null;
   const valid =
     name.trim().length > 0 &&
+    unit !== null &&
     Number(yieldPct) > 0 &&
     Number(yieldPct) <= 100 &&
     (!have.trim() || (haveNum > 0 && priceRs !== null)) &&
     (!warn.trim() || warnBase !== null);
+
+  const pick = (c: CatalogItem): void => {
+    setName(c.name);
+    setMeasure(c.measure);
+    setInPacks(!!c.pack);
+    if (c.pack) {
+      setPackLabel(c.pack.label);
+      setPackSize(String(c.pack.size));
+    }
+    const existing = cats.find((x) => x.name.toLowerCase() === c.category.toLowerCase());
+    setCategoryId(existing?.id ?? '');
+    setCategoryName(existing ? '' : c.category);
+    setShowList(false);
+  };
 
   const create = useMutation({
     mutationFn: () =>
@@ -72,23 +119,33 @@ export function NewItemDialog({
         method: 'POST',
         body: {
           name: name.trim(),
-          baseUom: kind.base,
-          purchaseUom: kind.unit,
-          purchaseToBase: kind.factor,
+          baseUom: measure,
+          purchaseUom: unit!.label,
+          purchaseToBase: unit!.factor,
           yieldBps: Math.round(Number(yieldPct) * 100),
           isPrep,
-          ...(category.trim() ? { category: category.trim() } : {}),
+          ...(categoryId
+            ? { categoryId }
+            : categoryName.trim()
+              ? { category: categoryName.trim() }
+              : {}),
           ...(warnBase !== null ? { reorderLevel: warnBase } : {}),
           ...(have.trim()
             ? { openingQty: haveNum, openingCostPaisaPerPurchase: priceRs ?? 0 }
             : {}),
         },
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       toast(t('stockUi.itemAdded', { name: name.trim() }));
+      await qc.invalidateQueries({ queryKey: ['stock-categories'] });
       onDone();
       onClose();
     },
+    onError: setError,
+  });
+  const usual = useMutation({
+    mutationFn: () => api('/inventory/categories/suggested', { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['stock-categories'] }),
     onError: setError,
   });
 
@@ -111,41 +168,221 @@ export function NewItemDialog({
         </>
       }
     >
-      <div className="space-y-4">
-        <Field label={t('stockPage.name')}>
-          <input
-            className="input"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('stockUi.namePlaceholder')}
-            autoFocus
-          />
-        </Field>
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Field label={t('stockPage.name')}>
+            <input
+              className="input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('stockUi.namePlaceholder')}
+              autoFocus
+            />
+          </Field>
+          {suggestions.length > 0 && (
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={t('stockUi.suggestions')}
+            >
+              {suggestions.map((c) => (
+                <button
+                  key={c.name}
+                  type="button"
+                  className="chip-info min-h-9 cursor-pointer px-3"
+                  onClick={() => pick(c)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            className="flex items-center gap-1 text-sm font-semibold text-emerald-800"
+            aria-expanded={showList}
+            onClick={() => setShowList(!showList)}
+          >
+            <Icon name={showList ? 'chevronDown' : 'chevronRight'} size={16} data-flip />
+            {t('stockUi.pickFromList')}
+          </button>
+          {showList && (
+            <div className="max-h-60 space-y-3 overflow-auto rounded-xl border border-slate-200 p-3">
+              {[...new Set(STOCK_CATALOG.map((c) => c.category))].map((cat) => (
+                <div key={cat}>
+                  <div className="micro mb-1">{cat}</div>
+                  <div className="flex flex-wrap gap-2">
+                    {STOCK_CATALOG.filter((c) => c.category === cat).map((c) => (
+                      <button
+                        key={c.name}
+                        type="button"
+                        className="seg-item border border-slate-300 bg-white"
+                        onClick={() => pick(c)}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         <fieldset className="space-y-2">
-          <legend className="label">{t('stockUi.howBought')}</legend>
-          <div className="grid grid-cols-2 gap-2">
-            {KINDS.map((k) => (
+          <legend className="label">{t('stockUi.categoryLabel')}</legend>
+          {cats.length === 0 && !categoryName ? (
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                key={k.key}
                 type="button"
-                aria-pressed={kind.key === k.key}
-                onClick={() => setKind(k)}
-                className={`min-h-14 rounded-xl border-2 px-3 py-2 text-start transition ${kind.key === k.key ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+                className="btn-secondary"
+                disabled={usual.isPending}
+                onClick={() => usual.mutate()}
               >
-                <span className="block font-semibold">{t(`stockUi.kind_${k.key}`)}</span>
-                <span className="block text-xs text-slate-600">
-                  {t(`stockUi.kind_${k.key}_eg`)}
-                </span>
+                {t('stockUi.addUsual')}
+              </button>
+              <span className="hint">{t('stockUi.orTypeOne')}</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {cats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className="seg-item border border-slate-300 bg-white"
+                  aria-pressed={categoryId === c.id}
+                  onClick={() => {
+                    setCategoryId(categoryId === c.id ? '' : c.id);
+                    setCategoryName('');
+                  }}
+                >
+                  {c.name}
+                </button>
+              ))}
+              {categoryName && (
+                <button
+                  type="button"
+                  className="seg-item border border-slate-300 bg-white"
+                  aria-pressed
+                  onClick={() => setCategoryName('')}
+                >
+                  {categoryName}
+                </button>
+              )}
+            </div>
+          )}
+          {adding ? (
+            <input
+              className="input"
+              autoFocus
+              maxLength={40}
+              placeholder={t('stockUi.newCategoryPlaceholder')}
+              aria-label={t('stockUi.newCategory')}
+              value={categoryName}
+              onChange={(e) => {
+                setCategoryName(e.target.value);
+                setCategoryId('');
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              className="text-sm font-semibold text-emerald-800"
+              onClick={() => setAdding(true)}
+            >
+              + {t('stockUi.newCategory')}
+            </button>
+          )}
+        </fieldset>
+
+        <fieldset className="space-y-2">
+          <legend className="label">{t('stockUi.measuredBy')}</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {MEASURES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={measure === m}
+                onClick={() => setMeasure(m)}
+                className={`min-h-14 rounded-xl border-2 px-2 py-2 text-start transition ${measure === m ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+              >
+                <span className="block font-semibold">{t(`stockUi.measure_${m}`)}</span>
+                <span className="block text-xs text-slate-600">{t(`stockUi.measure_${m}_eg`)}</span>
               </button>
             ))}
           </div>
         </fieldset>
 
+        <fieldset className="space-y-2">
+          <legend className="label">{t('stockUi.howBought')}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              aria-pressed={!inPacks}
+              onClick={() => setInPacks(false)}
+              className={`min-h-12 rounded-xl border-2 px-3 py-2 text-start font-semibold transition ${!inPacks ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+            >
+              {t(`stockUi.buyPlain_${measure}`)}
+            </button>
+            <button
+              type="button"
+              aria-pressed={inPacks}
+              onClick={() => setInPacks(true)}
+              className={`min-h-12 rounded-xl border-2 px-3 py-2 text-start font-semibold transition ${inPacks ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+            >
+              {t('stockUi.buyPack')}
+            </button>
+          </div>
+          {inPacks && (
+            <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t('stockUi.packName')}>
+                {PACK_NAMES.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="seg-item border border-slate-300 bg-white"
+                    aria-pressed={packLabel === p}
+                    onClick={() => {
+                      setPackLabel(p);
+                      if (p === 'dozen' && measure === 'pcs') setPackSize('12');
+                    }}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t('stockUi.packName')}>
+                  <input
+                    className="input"
+                    value={packLabel}
+                    maxLength={20}
+                    onChange={(e) => setPackLabel(e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label={t('stockUi.packHolds', { pack: packLabel || '...', unit: contentUnit })}
+                >
+                  <input
+                    className="input"
+                    inputMode="decimal"
+                    value={packSize}
+                    onChange={(e) => setPackSize(e.target.value.replace(/[^\d.]/g, ''))}
+                    aria-label={t('stockUi.packSize')}
+                  />
+                </Field>
+              </div>
+              {packSize !== '' && size <= 1 && (
+                <p className="text-sm text-rose-700">{t('stockUi.packSizeHint')}</p>
+              )}
+            </div>
+          )}
+        </fieldset>
+
         <div className="rounded-xl bg-slate-50 p-3">
           <p className="mb-2 text-sm font-semibold text-slate-700">{t('stockUi.haveNow')}</p>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={`${t('stockUi.quantity')} (${kind.unit})`}>
+            <Field label={`${t('stockUi.quantity')} (${unit ? plural(unit.label, 2) : '...'})`}>
               <input
                 className="input"
                 inputMode="decimal"
@@ -154,7 +391,7 @@ export function NewItemDialog({
                 aria-label={t('stockPage.openingQty')}
               />
             </Field>
-            <Field label={t('stockUi.priceFor', { unit: kind.unit })}>
+            <Field label={t('stockUi.priceFor', { unit: unit?.label ?? '...' })}>
               <input
                 className="input"
                 inputMode="decimal"
@@ -167,7 +404,7 @@ export function NewItemDialog({
           <p className="hint mt-2">{t('stockUi.haveHint')}</p>
         </div>
 
-        <Field label={t('stockUi.warnBelow', { unit: kind.unit })}>
+        <Field label={t('stockUi.warnBelow', { unit: unit ? plural(unit.label, 2) : '...' })}>
           <input
             className="input"
             inputMode="decimal"
@@ -177,27 +414,19 @@ export function NewItemDialog({
           />
         </Field>
 
-        <button
-          type="button"
-          className="flex items-center gap-1 text-sm font-semibold text-slate-600"
-          aria-expanded={more}
-          onClick={() => setMore(!more)}
-        >
-          <Icon name={more ? 'chevronDown' : 'chevronRight'} size={16} data-flip />
-          {t('stockUi.moreOptions')}
-        </button>
-        {more && (
-          <div className="space-y-3 rounded-xl border border-slate-200 p-3">
-            <Field label={t('stockPage.category')}>
-              <input
-                className="input"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                placeholder={t('stockUi.categoryPlaceholder')}
-              />
-            </Field>
-            {recipes && (
-              <>
+        {recipes && (
+          <>
+            <button
+              type="button"
+              className="flex items-center gap-1 text-sm font-semibold text-slate-600"
+              aria-expanded={more}
+              onClick={() => setMore(!more)}
+            >
+              <Icon name={more ? 'chevronDown' : 'chevronRight'} size={16} data-flip />
+              {t('stockUi.moreOptions')}
+            </button>
+            {more && (
+              <div className="space-y-3 rounded-xl border border-slate-200 p-3">
                 <Field label={t('stockPage.yield')}>
                   <input
                     className="input"
@@ -215,9 +444,9 @@ export function NewItemDialog({
                   />
                   {t('stockPage.isPrep')}
                 </label>
-              </>
+              </div>
             )}
-          </div>
+          </>
         )}
         <ErrorText error={error} />
       </div>
@@ -255,6 +484,10 @@ export function StockInDialog({
   const [error, setError] = useState<unknown>(null);
   const key = useRef(newKey());
   const item = ingredients.find((i) => i.id === id);
+  const supplier = suppliers.find((x) => x.id === supplierId);
+  // buying from a supplier: offer what it supplies (and the item already chosen, so it never disappears)
+  const offered = itemsForSupplier(ingredients, supplier?.categoryIds, false);
+  const options = item && !offered.some((o) => o.id === item.id) ? [...offered, item] : offered;
   const q = Number(qty);
   const typed = parseRs(price);
   const unit = price.trim() === '' ? (item ? pricePerPurchaseUnit(item) : 0) : typed;
@@ -317,7 +550,7 @@ export function StockInDialog({
             autoFocus={!initial}
           >
             <option value="">{t('stockUi.choose')}</option>
-            {ingredients.map((i) => (
+            {options.map((i) => (
               <option key={i.id} value={i.id}>
                 {i.name} ({i.purchaseUom})
               </option>
@@ -411,7 +644,7 @@ export function WasteDialog({
   const { t } = useTranslation();
   const [id, setId] = useState(initial?.id ?? '');
   const item = ingredients.find((i) => i.id === id);
-  const units = item ? unitChoices(item.baseUom) : [];
+  const units = item ? unitsFor(item) : [];
   const [unitIx, setUnitIx] = useState(0);
   const [qty, setQty] = useState('');
   const [how, setHow] = useState<HowOut>('USAGE');
@@ -493,7 +726,7 @@ export function WasteDialog({
             <option value="">{t('stockUi.choose')}</option>
             {ingredients.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.name} - {displayQty(i.onHand, i.baseUom)}
+                {i.name} - {displayStock(i).main}
               </option>
             ))}
           </select>
@@ -589,7 +822,8 @@ export function ItemDialog({
         .items,
   });
   const state = stockState(item);
-  const perUnit = costPerUnitPaisa(item.avgCostPerBase, item.baseUom);
+  const price = priceLabel(item);
+  const stockText = displayStock(item);
 
   if (editing)
     return (
@@ -633,12 +867,17 @@ export function ItemDialog({
             <div
               className={`money mt-1 text-xl font-semibold ${state === 'OUT' ? 'text-rose-700' : state === 'LOW' ? 'text-amber-700' : ''}`}
             >
-              {ltr(displayQty(item.onHand, item.baseUom))}
+              {ltr(stockText.main)}
+              {stockText.sub && (
+                <span className="block text-xs font-normal text-slate-500">
+                  {ltr(stockText.sub)}
+                </span>
+              )}
             </div>
           </div>
           <div className="rounded-xl bg-slate-50 p-3">
-            <div className="micro">{t('stockUi.pricePer', { unit: priceUnit(item.baseUom) })}</div>
-            <div className="money mt-1 text-xl font-semibold">{ltr(formatRs(perUnit))}</div>
+            <div className="micro">{t('stockUi.pricePer', { unit: price.unit })}</div>
+            <div className="money mt-1 text-xl font-semibold">{ltr(formatRs(price.paisa))}</div>
           </div>
           <div className="rounded-xl bg-slate-50 p-3">
             <div className="micro">{t('stockPage.value')}</div>
@@ -714,7 +953,7 @@ function EditItem({
   onDone: () => void;
 }) {
   const { t } = useTranslation();
-  const unit = unitChoices(item.baseUom)[0]!;
+  const unit = unitsFor(item)[0]!;
   const [name, setName] = useState(item.name);
   const [nameUr, setNameUr] = useState(item.nameUr ?? '');
   const [category, setCategory] = useState(item.category ?? '');

@@ -6,7 +6,7 @@ import { Modal } from '../../../components/Modal';
 import { toast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
 import { formatRs, ltr } from '../../../lib/money';
-import { displayQty, fromBase, toBase, unitChoices } from '../../../lib/stock-units';
+import { displayQty, fromBase, toBase, unitChoices, unitsFor } from '../../../lib/stock-units';
 import type { Ingredient, StocktakeView } from '../../../lib/types';
 import { ErrorText } from '../ui';
 
@@ -205,7 +205,7 @@ export function CountDialog({
             </div>
             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
               {shown.map(({ l, ing, variance, value }) => {
-                const unit = unitChoices((ing?.baseUom ?? l.baseUom) as never)[0]!;
+                const unit = (ing ? unitsFor(ing) : unitChoices(l.baseUom as never))[0]!;
                 const diff = variance !== null && variance !== 0;
                 return (
                   <li
