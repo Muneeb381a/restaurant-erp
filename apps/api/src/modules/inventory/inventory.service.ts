@@ -18,6 +18,7 @@ import { writeAudit } from '../audit/audit.service';
 import { drawerPayout } from '../day/shift.service';
 import { openBusinessDay } from '../orders/orders.repo';
 import { findOrCreateCategory, setSupplierCategories, supplierCategoryMap } from './categories';
+import { supplierStatement } from '@erp/domain';
 import type { Actor } from '../orders/orders.service';
 
 const bad = (message: string, extra?: Record<string, unknown>): AppError =>
@@ -978,6 +979,74 @@ export async function listPurchases(ctx: AppContext, branchId: string, limit: nu
 }
 
 /** Pays a supplier later (cash from the drawer, owner cash or bank). Cannot pay more than is owed. */
+/**
+ * One supplier's account: every purchase and every payment in order with the balance after each, how much of each purchase
+ * is paid (a payment made with it, then the oldest first), and what is owed. Payments may be any size at any time.
+ */
+export async function supplierAccount(ctx: AppContext, branchId: string, supplierId: string) {
+  const s = await ctx.db
+    .selectFrom('suppliers')
+    .selectAll()
+    .where('id', '=', supplierId)
+    .where('branch_id', '=', branchId)
+    .executeTakeFirst();
+  if (!s) throw new AppError(404, 'NOT_FOUND', 'supplier not found');
+  const purchases = await ctx.db
+    .selectFrom('purchases')
+    .select(['id', 'created_at', 'total_paisa', 'invoice_ref'])
+    .where('branch_id', '=', branchId)
+    .where('supplier_id', '=', supplierId)
+    .where('status', '!=', 'VOID')
+    .execute();
+  const payments = await ctx.db
+    .selectFrom('supplier_payments as p')
+    .leftJoin('users as u', 'u.id', 'p.created_by')
+    .select([
+      'p.id as id',
+      'p.created_at as created_at',
+      'p.amount_paisa as amount_paisa',
+      'p.purchase_id as purchase_id',
+      'p.source as source',
+      'p.note as note',
+      'u.full_name as by',
+    ])
+    .where('p.supplier_id', '=', supplierId)
+    .execute();
+  const byName = new Map(payments.map((p) => [p.id, p.by]));
+  const st = supplierStatement(
+    purchases.map((p) => ({
+      id: p.id,
+      at: p.created_at.toISOString(),
+      totalPaisa: Number(p.total_paisa),
+      ref: p.invoice_ref,
+    })),
+    payments.map((p) => ({
+      id: p.id,
+      at: p.created_at.toISOString(),
+      amountPaisa: Number(p.amount_paisa),
+      purchaseId: p.purchase_id,
+      source: p.source,
+      note: p.note,
+    })),
+  );
+  const cats = await supplierCategoryMap(ctx.db, branchId);
+  return {
+    supplier: {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      notes: s.notes,
+      isActive: s.is_active,
+      categoryIds: cats.get(s.id) ?? [],
+    },
+    ...st,
+    entries: st.entries.map((e) => ({
+      ...e,
+      by: e.kind === 'PAYMENT' ? (byName.get(e.id) ?? null) : null,
+    })),
+  };
+}
+
 export function paySupplier(
   ctx: AppContext,
   a: Actor,
@@ -1037,6 +1106,7 @@ export function paySupplier(
         supplier_id: supplierId,
         amount_paisa: input.amountPaisa,
         source: input.source,
+        note: input.note?.trim() || null,
         shift_id: shiftId,
         created_by: a.userId,
         created_at: ctx.clock.now(),

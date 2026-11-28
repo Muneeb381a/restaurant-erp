@@ -785,6 +785,7 @@ export interface SupplierPayments {
   created_by: string;
   id: Generated<string>;
   idempotency_key: string | null;
+  note: string | null;
   purchase_id: string | null;
   shift_id: string | null;
   source: string;

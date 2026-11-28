@@ -2191,6 +2191,25 @@
     "nowHas": "Now: {{qty}}",
     "itemPrice": "Item price",
     "priceWillChange": "The stock on the shelf will be worth {{value}}.",
-    "priceEditHint": "What one {{unit}} costs. Change it when the price changes."
+    "priceEditHint": "What one {{unit}} costs. Change it when the price changes.",
+    "account": "Account",
+    "paidSoFar": "Paid so far",
+    "boughtGoods": "Goods bought",
+    "paymentMade": "Payment made",
+    "partPaid": "Part paid: {{left}} left",
+    "unpaid": "Not paid",
+    "balance": "Owed after",
+    "noAccountYet": "Nothing bought from this supplier yet.",
+    "owedNow": "Owed to this supplier now",
+    "howMuchPay": "How much are you paying?",
+    "pay_FULL": "All",
+    "pay_HALF": "Half",
+    "pay_OLDEST": "Oldest bill",
+    "moreThanOwed": "That is more than is owed.",
+    "payNote": "Note (optional)",
+    "payNotePlaceholder": "for example part payment, cheque no.",
+    "stillOwed": "Still owed after this",
+    "settled": "Settled: nothing more owed",
+    "paidTo": "Paid {{amount}} to {{name}}"
   }
 }

@@ -159,7 +159,7 @@ test('low stock is flagged, the shopping list says how much to buy, and dishes w
   await page.getByRole('button', { name: /New item/ }).click();
   const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('Cooking oil');
-  await d.getByRole('button', { name: 'Litre', exact: true }).click();
+  await d.getByRole('button', { name: /^Litre/ }).click();
   await d.getByLabel('Opening quantity').fill('2'); // litres
   await d.getByLabel('Opening price').fill('400');
   await d.getByText('More options').click();

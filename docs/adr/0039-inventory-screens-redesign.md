@@ -83,3 +83,12 @@ price in by itself, and after the next purchase the shown price was an average, 
 - Setting the price from Edit reprices the stock on hand (audited as INGREDIENT_UPDATE); the screen says what it will be worth.
 - Stock in and Purchases do not fill the price in: it is empty with "Last: Rs X" as the hint, and left empty it means that price.
 - The stock dialogs are larger (two columns, bigger controls); New item is three steps with a summary line.
+
+## Addendum: a supplier is paid in parts (migration phase2 0011)
+Supplier payments could already be any size, but nothing showed the account. Now:
+- `GET /suppliers/:id/account` returns every purchase and payment in order with the balance after each, and for each purchase
+  PAID / PART / UNPAID with what is left. The arithmetic is pure and property-tested in `packages/domain/src/inventory/supplier-ledger.ts`:
+  a payment made with a purchase belongs to that purchase, every other payment goes to the oldest unpaid one.
+- A payment keeps an optional note (`supplier_payments.note`, still append-only); the audit entry stays as it was.
+- The Pay screen offers All / Half / the oldest bill, or a typed amount, shows what is still owed after the payment, and refuses
+  more than is owed (`SUPPLIER_OVERPAYMENT`). Tapping a supplier's name opens its account.

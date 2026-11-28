@@ -32,6 +32,7 @@ import {
   startStocktake,
   updateIngredient,
   archiveIngredient,
+  supplierAccount,
 } from './inventory.service';
 import {
   addSuggestedCategories,
@@ -342,6 +343,13 @@ export function inventoryRouter(ctx: AppContext): Router {
       if (Object.keys(body).length === 0)
         throw new AppError(400, 'VALIDATION_FAILED', 'No fields to update');
       res.json(await updateSupplier(ctx, await actor(req), id, body));
+    }),
+  );
+  r.get(
+    '/suppliers/:id/account',
+    ...view,
+    asyncHandler(async (req, res) => {
+      res.json(await supplierAccount(ctx, req.branchId!, idParam.parse(req.params).id));
     }),
   );
   r.post(

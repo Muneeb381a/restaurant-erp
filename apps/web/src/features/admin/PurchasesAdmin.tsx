@@ -10,6 +10,7 @@ import type { Ingredient, PurchaseRow, Supplier } from '../../lib/types';
 import { useIngredients } from './stock/useIngredients';
 import { Dialog, ErrorText, Field, PageHead, Toggle } from './ui';
 import { SupplierCategories } from './stock/SupplierCategories';
+import { PayDialog, SupplierAccountDialog, type SupplierAccount } from './stock/SupplierDialogs';
 import { useStockCategories } from './stock/useCategories';
 import { itemsForSupplier } from '../../lib/stock-units';
 
@@ -63,7 +64,13 @@ export function PurchasesAdmin() {
   const [paidAll, setPaidAll] = useState(false);
   const [paid, setPaid] = useState('');
   const [source, setSource] = useState<(typeof SOURCES)[number]>('BANK');
-  const [paying, setPaying] = useState<Supplier | null>(null);
+  const [paying, setPaying] = useState<{
+    id: string;
+    name: string;
+    owedPaisa: number;
+    oldestLeftPaisa: number | null;
+  } | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [newSupplier, setNewSupplier] = useState(false);
   const key = useRef(newKey());
@@ -350,7 +357,13 @@ export function PurchasesAdmin() {
                   className="flex flex-wrap items-center gap-3 px-4 py-3"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{s.name}</span>
+                    <button
+                      className="block text-start font-medium hover:underline"
+                      aria-label={`${t('stockUi.account')} ${s.name}`}
+                      onClick={() => setViewing(s.id)}
+                    >
+                      {s.name}
+                    </button>
                     {s.phone && (
                       <span className="block text-xs text-slate-500" dir="ltr">
                         {s.phone}
@@ -383,7 +396,17 @@ export function PurchasesAdmin() {
                       {t('admin.edit')}
                     </button>
                     {canPay && s.owedPaisa > 0 && (
-                      <button className="btn-primary" onClick={() => setPaying(s)}>
+                      <button
+                        className="btn-primary"
+                        onClick={() =>
+                          setPaying({
+                            id: s.id,
+                            name: s.name,
+                            owedPaisa: s.owedPaisa,
+                            oldestLeftPaisa: null,
+                          })
+                        }
+                      >
                         {t('purchasePage.pay')}
                       </button>
                     )}
@@ -408,13 +431,33 @@ export function PurchasesAdmin() {
           onDone={() => void qc.invalidateQueries({ queryKey: ['suppliers'] })}
         />
       )}
+      {viewing && (
+        <SupplierAccountDialog
+          supplierId={viewing}
+          canPay={canPay}
+          onClose={() => setViewing(null)}
+          onPay={(acc: SupplierAccount) => {
+            const oldest = acc.purchases.find((p) => p.leftPaisa > 0);
+            setPaying({
+              id: acc.supplier.id,
+              name: acc.supplier.name,
+              owedPaisa: acc.owedPaisa,
+              oldestLeftPaisa: oldest ? oldest.leftPaisa : null,
+            });
+          }}
+        />
+      )}
       {paying && (
         <PayDialog
           supplier={paying}
+          owedPaisa={paying.owedPaisa}
+          oldestLeftPaisa={paying.oldestLeftPaisa}
           onClose={() => setPaying(null)}
           onDone={() =>
             void Promise.all(
-              ['suppliers', 'purchases'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+              ['suppliers', 'purchases', 'supplier-account'].map((k) =>
+                qc.invalidateQueries({ queryKey: [k] }),
+              ),
             )
           }
         />
@@ -501,68 +544,6 @@ function SupplierDialog({
           onClick={() => create.mutate()}
         >
           {supplier ? t('admin.save') : t('purchasePage.add')}
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-function PayDialog({
-  supplier,
-  onClose,
-  onDone,
-}: {
-  supplier: Supplier;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const { t } = useTranslation();
-  const [amount, setAmount] = useState(String(supplier.owedPaisa / 100));
-  const [source, setSource] = useState<(typeof SOURCES)[number]>('BANK');
-  const key = useState(newKey)[0];
-  const pay = useMutation({
-    mutationFn: () =>
-      api(`/suppliers/${supplier.id}/payments`, {
-        method: 'POST',
-        body: { amountPaisa: parseRs(amount) ?? 0, source },
-        headers: { 'idempotency-key': key },
-      }),
-    onSuccess: () => {
-      onDone();
-      onClose();
-    },
-  });
-  return (
-    <Dialog title={`${t('purchasePage.pay')}: ${supplier.name}`} onClose={onClose}>
-      <div className="space-y-3">
-        <Field label={t('purchasePage.payAmount')}>
-          <input
-            className="input"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-          />
-        </Field>
-        <Field label={t('purchasePage.source')}>
-          <select
-            className="input"
-            value={source}
-            onChange={(e) => setSource(e.target.value as (typeof SOURCES)[number])}
-          >
-            {SOURCES.map((s) => (
-              <option key={s} value={s}>
-                {t(`purchasePage.${s}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <ErrorText error={pay.error} />
-        <button
-          className="btn-primary w-full"
-          disabled={(parseRs(amount) ?? 0) <= 0 || pay.isPending}
-          onClick={() => pay.mutate()}
-        >
-          {t('purchasePage.pay')}
         </button>
       </div>
     </Dialog>

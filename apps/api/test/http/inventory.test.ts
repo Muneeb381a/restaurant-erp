@@ -980,3 +980,89 @@ describe('deleting an ingredient', () => {
     await api(owner).put('/settings/stock.recipes', { value: true });
   });
 });
+
+describe('a supplier is paid in parts', () => {
+  it('shows the account with each purchase paid, part paid or unpaid, and refuses more than is owed', async () => {
+    const sup = (await api(store).post('/suppliers', { name: 'Parts Butcher' })).body.id as string;
+    const meat = (
+      await api(store).post('/inventory/ingredients', {
+        name: 'Parts meat',
+        baseUom: 'g',
+        purchaseUom: 'kg',
+        purchaseToBase: 1000,
+      })
+    ).body.id as string;
+    const buy = async (kg: number, price: number) => {
+      const r = await purchase({
+        supplierId: sup,
+        lines: [{ ingredientId: meat, qty: kg, unitCostPaisa: price }],
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      return r.body.id as string;
+    };
+    const first = await buy(10, 100000); // Rs 10,000 owed
+    const second = await buy(5, 100000); // Rs 5,000 owed
+    const pay = (amountPaisa: number, note?: string) =>
+      api(owner)
+        .post(`/suppliers/${sup}/payments`, {
+          amountPaisa,
+          source: 'OWNER_CASH',
+          ...(note ? { note } : {}),
+        })
+        .set('Idempotency-Key', key());
+    const account = async (): Promise<Json> =>
+      (await api(cashier).get(`/suppliers/${sup}/account`)).body;
+
+    expect((await account()).owedPaisa).toBe(1500000);
+    // a part payment, then another: the oldest purchase is paid first
+    expect((await pay(400000, 'part of the first bill')).status).toBe(201);
+    expect((await pay(700000)).status).toBe(201);
+    let acc = await account();
+    expect(acc).toMatchObject({ boughtPaisa: 1500000, paidPaisa: 1100000, owedPaisa: 400000 });
+    expect(acc.purchases.find((p: Json) => p.id === first)).toMatchObject({
+      status: 'PAID',
+      leftPaisa: 0,
+    });
+    expect(acc.purchases.find((p: Json) => p.id === second)).toMatchObject({
+      status: 'PART',
+      paidPaisa: 100000,
+      leftPaisa: 400000,
+    });
+    // the account in order, with the running balance and the note that was kept
+    // (both payments carry the test clock's one timestamp, so only the order of kinds and the final balance are fixed)
+    expect(acc.entries.map((e: Json) => e.kind)).toEqual([
+      'PURCHASE',
+      'PURCHASE',
+      'PAYMENT',
+      'PAYMENT',
+    ]);
+    expect(acc.entries[1].balancePaisa).toBe(1500000);
+    expect(acc.entries[3].balancePaisa).toBe(400000);
+    expect(acc.entries.find((e: Json) => e.note)).toMatchObject({
+      note: 'part of the first bill',
+      by: expect.any(String),
+    });
+    // more than is owed is refused; exactly what is owed settles it
+    const over = await pay(400001);
+    expect(over.status).toBe(409);
+    expect(over.body.code).toBe('SUPPLIER_OVERPAYMENT');
+    expect((await pay(400000)).status).toBe(201);
+    acc = await account();
+    expect(acc.owedPaisa).toBe(0);
+    expect(acc.purchases.every((p: Json) => p.status === 'PAID')).toBe(true);
+    // the supplier list agrees
+    const listed = (await api(store).get('/suppliers')).body.items.find((x: Json) => x.id === sup);
+    expect(listed.owedPaisa).toBe(0);
+    // only people who may pay can pay; an unknown supplier is a 404
+    expect(
+      (
+        await api(cashier)
+          .post(`/suppliers/${sup}/payments`, { amountPaisa: 100, source: 'BANK' })
+          .set('Idempotency-Key', key())
+      ).status,
+    ).toBe(403);
+    expect(
+      (await api(store).get('/suppliers/00000000-0000-4000-8000-000000000000/account')).status,
+    ).toBe(404);
+  });
+});

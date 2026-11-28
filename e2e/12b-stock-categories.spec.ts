@@ -33,10 +33,7 @@ test('the usual categories are added with one tap, and an item is picked from th
   await d.getByLabel('Name', { exact: true }).fill('chicken mas');
   await d.getByRole('button', { name: 'Chicken masala', exact: true }).click();
   await expect(d.getByLabel('Category').locator('option:checked')).toHaveText('Spices & masala');
-  await expect(d.getByRole('button', { name: 'Pack', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(d.getByRole('button', { name: /^Pack/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(d.getByLabel('Size of a pack')).toHaveValue('200');
   await d.getByLabel('Opening quantity').fill('10'); // packets
   await d.getByLabel('Opening price').fill('150'); // per packet
@@ -153,7 +150,7 @@ test('the price typed is the price: kept with no stock, used by Stock in, and se
   await d.getByLabel('Opening price').fill('300'); // no quantity yet
   await d.getByRole('button', { name: 'Add item' }).click();
   const row = page.getByTestId('ingredient-Price test rice');
-  await expect(row).toContainText('0 kg');
+  await expect(row).toContainText('0 g');
   await expect(row).toContainText(/Rs 300\D+kg/); // the price was kept
 
   // Stock in: the price is not filled in for you; left empty it is the item's own price (shown as the hint)
@@ -183,4 +180,64 @@ test('the price typed is the price: kept with no stock, used by Stock in, and se
   await e.getByRole('button', { name: 'Save' }).click();
   await expect(row).toContainText(/Rs 350\D+kg/);
   await expect(row).toContainText('Rs 1,750');
+});
+
+test('a supplier is paid in parts: quick amounts, what is still owed, and the account', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/admin/purchases');
+  await page.getByRole('button', { name: 'New supplier' }).click();
+  const sd = page.getByRole('dialog', { name: 'New supplier' });
+  await sd.getByLabel('Name').fill('Parts Co');
+  await sd.getByRole('button', { name: 'Add', exact: true }).click();
+  const row = page.getByTestId('supplier-Parts Co');
+  await expect(row).toBeVisible();
+
+  // Rs 10,000 of goods, nothing paid now
+  await page.getByLabel('Supplier', { exact: true }).selectOption({ label: 'Parts Co' });
+  await page.getByLabel('Ingredient 1').selectOption({ label: 'Mutton (kg)' });
+  await page.getByLabel('Qty 1').fill('10');
+  await page.getByLabel('Price per unit (Rs) 1').fill('1000');
+  await expect(page.getByTestId('purchase-total')).toContainText('Rs 10,000');
+  await page.getByRole('button', { name: 'Post purchase' }).click();
+  await expect(row).toContainText('Rs 10,000');
+
+  // first part: half, with a note
+  await row.getByRole('button', { name: 'Pay', exact: true }).click();
+  const pay = page.getByRole('dialog', { name: 'Pay: Parts Co' });
+  await expect(pay).toContainText('Rs 10,000');
+  await pay.getByRole('button', { name: /^Half/ }).click();
+  await expect(pay.getByTestId('pay-after')).toContainText('Rs 5,000');
+  await pay.getByLabel('Note (optional)').fill('part one');
+  await pay.getByRole('button', { name: 'Pay', exact: true }).click();
+  await expect(row).toContainText('Rs 5,000');
+
+  // second part: an amount typed
+  await row.getByRole('button', { name: 'Pay', exact: true }).click();
+  const pay2 = page.getByRole('dialog', { name: 'Pay: Parts Co' });
+  await pay2.getByLabel('Amount (Rs)').fill('2000');
+  await expect(pay2.getByTestId('pay-after')).toContainText('Rs 3,000');
+  await pay2.getByRole('button', { name: 'Pay', exact: true }).click();
+  await expect(row).toContainText('Rs 3,000');
+
+  // the account: bought, paid, owed, the purchase part paid, and the payments with their note
+  await page.getByRole('button', { name: 'Account Parts Co' }).click();
+  const acc = page.getByRole('dialog', { name: 'Account: Parts Co' });
+  await expect(acc.getByTestId('account-owed')).toContainText('Rs 3,000');
+  await expect(acc).toContainText('Rs 10,000');
+  await expect(acc).toContainText('Rs 7,000');
+  await expect(acc).toContainText('Part paid: Rs 3,000 left');
+  await expect(acc).toContainText('part one');
+
+  // the rest: more than is owed is refused, then all of it settles the account
+  await acc.getByRole('button', { name: 'Pay', exact: true }).click();
+  const pay3 = page.getByRole('dialog', { name: 'Pay: Parts Co' });
+  await pay3.getByLabel('Amount (Rs)').fill('3001');
+  await expect(pay3).toContainText('more than is owed');
+  await expect(pay3.getByRole('button', { name: 'Pay', exact: true })).toBeDisabled();
+  await pay3.getByRole('button', { name: /^All/ }).click();
+  await expect(pay3.getByTestId('pay-after')).toContainText('Settled');
+  await pay3.getByRole('button', { name: 'Pay', exact: true }).click();
+  await expect(row).toContainText('Rs 0');
 });
