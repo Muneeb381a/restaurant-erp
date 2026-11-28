@@ -64,3 +64,11 @@ what it sells.
 `DELETE /inventory/ingredients/:id` switches the ingredient off (it is never removed: every movement is on record). It leaves
 every list, history and reports stay, and "Deleted items" brings it back. Refused with `IN_USE` while a recipe uses it.
 Audit `INGREDIENT_ARCHIVE`. Needs `stock.manage`.
+
+## Addendum: a deleted item frees its name; adding an item in three answers (migration phase2 0009)
+- The name of an ingredient is unique only among the ones in use (`ingredients_active_name`, partial index), and the service
+  also refuses the same name in other letters (`ITEM_EXISTS`, with the id of the existing item). Delete "Cold drink 1.5 L", add it
+  again: a new item with a clean history. The old one stays under "Deleted items" and cannot be restored while the new one is in use.
+- New item: name (common items fill everything), how you count it (kilo, litre, piece, dozen or a pack of a size) and how much is
+  there now. Category is one dropdown; the warning level and the recipe questions are under "More options". The screens say
+  "item" instead of "ingredient".

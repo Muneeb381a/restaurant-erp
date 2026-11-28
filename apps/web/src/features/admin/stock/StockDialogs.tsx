@@ -30,15 +30,16 @@ const newKey = (): string => `ui-${crypto.randomUUID()}`;
 export const pricePerPurchaseUnit = (i: Ingredient): number =>
   Math.round(Number(i.avgCostPerBase) * Number(i.purchaseToBase));
 
-// ───────────────────────────── a new ingredient ─────────────────────────────
+// ───────────────────────────── a new item ─────────────────────────────
 
-const PACK_NAMES = ['packet', 'carton', 'bottle', 'box', 'bag', 'tin', 'dozen'] as const;
-const MEASURES: BaseUom[] = ['g', 'ml', 'pcs'];
+const PACK_NAMES = ['packet', 'carton', 'bottle', 'box', 'bag', 'tin'] as const;
+type CountKind = 'kg' | 'litre' | 'piece' | 'dozen' | 'pack';
+const COUNT_KINDS: CountKind[] = ['kg', 'litre', 'piece', 'dozen', 'pack'];
 
 /**
- * Making an item takes a few taps: pick it from the common list (or type it), pick its category, say what it is
- * measured by and how it is bought (by the kg, or in packets / cartons / bottles of a size), what is on the shelf now,
- * and when to warn. Everything else is tucked away.
+ * Adding an item takes three answers: its name, how you count it (kg, litre, piece, dozen or a pack such as a packet or
+ * carton) and how much there is now. Picking a common item (chicken masala, cola bottle) fills all of it. Category,
+ * the warning level and the rest are optional.
  */
 export function NewItemDialog({
   recipes,
@@ -55,13 +56,12 @@ export function NewItemDialog({
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  /** a category that does not exist yet (picked from the common list, or typed here): the server makes it */
+  /** a category that does not exist yet (from the common list): the server makes it */
   const [categoryName, setCategoryName] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [measure, setMeasure] = useState<BaseUom>('g');
-  const [inPacks, setInPacks] = useState(false);
+  const [kind, setKind] = useState<CountKind>('kg');
   const [packLabel, setPackLabel] = useState('packet');
   const [packSize, setPackSize] = useState('');
+  const [packContent, setPackContent] = useState<BaseUom>('g');
   const [have, setHave] = useState('');
   const [price, setPrice] = useState('');
   const [warn, setWarn] = useState('');
@@ -72,21 +72,26 @@ export function NewItemDialog({
   const [error, setError] = useState<unknown>(null);
 
   const cats = (categories.data ?? []).filter((c) => c.isActive);
-  const suggestions = searchCatalog(name).filter(
+  const suggestions = searchCatalog(name, 5).filter(
     (c) => c.name.toLowerCase() !== name.trim().toLowerCase(),
   );
 
-  // what one shop unit is: kg / litre / piece, or the pack and how much it holds
+  // what one shop unit is, and what the stock is stored in
   const size = Number(packSize);
-  const unit: UnitChoice | null = inPacks
-    ? packLabel.trim() && size > 1
-      ? { label: packLabel.trim(), factor: size }
-      : null
-    : {
-        label: measure === 'g' ? 'kg' : measure === 'ml' ? 'litre' : 'piece',
-        factor: measure === 'pcs' ? 1 : 1000,
-      };
-  const contentUnit = measure === 'pcs' ? t('stockUi.pieces') : measure;
+  const measure: BaseUom =
+    kind === 'kg' ? 'g' : kind === 'litre' ? 'ml' : kind === 'pack' ? packContent : 'pcs';
+  const unit: UnitChoice | null =
+    kind === 'kg'
+      ? { label: 'kg', factor: 1000 }
+      : kind === 'litre'
+        ? { label: 'litre', factor: 1000 }
+        : kind === 'piece'
+          ? { label: 'piece', factor: 1 }
+          : kind === 'dozen'
+            ? { label: 'dozen', factor: 12 }
+            : packLabel.trim() && size > 1
+              ? { label: packLabel.trim(), factor: size }
+              : null;
 
   const haveNum = Number(have);
   const priceRs = parseRs(price);
@@ -96,17 +101,20 @@ export function NewItemDialog({
     unit !== null &&
     Number(yieldPct) > 0 &&
     Number(yieldPct) <= 100 &&
-    (!have.trim() || (haveNum > 0 && priceRs !== null)) &&
+    (!have.trim() || (haveNum > 0 && (price.trim() === '' || priceRs !== null))) &&
     (!warn.trim() || warnBase !== null);
 
   const pick = (c: CatalogItem): void => {
     setName(c.name);
-    setMeasure(c.measure);
-    setInPacks(!!c.pack);
     if (c.pack) {
-      setPackLabel(c.pack.label);
-      setPackSize(String(c.pack.size));
-    }
+      if (c.pack.label === 'dozen' && c.measure === 'pcs' && c.pack.size === 12) setKind('dozen');
+      else {
+        setKind('pack');
+        setPackLabel(c.pack.label);
+        setPackSize(String(c.pack.size));
+        setPackContent(c.measure);
+      }
+    } else setKind(c.measure === 'g' ? 'kg' : c.measure === 'ml' ? 'litre' : 'piece');
     const existing = cats.find((x) => x.name.toLowerCase() === c.category.toLowerCase());
     setCategoryId(existing?.id ?? '');
     setCategoryName(existing ? '' : c.category);
@@ -143,11 +151,8 @@ export function NewItemDialog({
     },
     onError: setError,
   });
-  const usual = useMutation({
-    mutationFn: () => api('/inventory/categories/suggested', { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['stock-categories'] }),
-    onError: setError,
-  });
+
+  const kindLabel = (k: CountKind): string => t(`stockUi.count_${k}`);
 
   return (
     <Modal
@@ -229,111 +234,41 @@ export function NewItemDialog({
           )}
         </div>
 
-        <fieldset className="space-y-2">
-          <legend className="label">{t('stockUi.categoryLabel')}</legend>
-          {cats.length === 0 && !categoryName ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={usual.isPending}
-                onClick={() => usual.mutate()}
-              >
-                {t('stockUi.addUsual')}
-              </button>
-              <span className="hint">{t('stockUi.orTypeOne')}</span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {cats.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="seg-item border border-slate-300 bg-white"
-                  aria-pressed={categoryId === c.id}
-                  onClick={() => {
-                    setCategoryId(categoryId === c.id ? '' : c.id);
-                    setCategoryName('');
-                  }}
-                >
-                  {c.name}
-                </button>
-              ))}
-              {categoryName && (
-                <button
-                  type="button"
-                  className="seg-item border border-slate-300 bg-white"
-                  aria-pressed
-                  onClick={() => setCategoryName('')}
-                >
-                  {categoryName}
-                </button>
-              )}
-            </div>
-          )}
-          {adding ? (
-            <input
-              className="input"
-              autoFocus
-              maxLength={40}
-              placeholder={t('stockUi.newCategoryPlaceholder')}
-              aria-label={t('stockUi.newCategory')}
-              value={categoryName}
-              onChange={(e) => {
-                setCategoryName(e.target.value);
-                setCategoryId('');
-              }}
-            />
-          ) : (
-            <button
-              type="button"
-              className="text-sm font-semibold text-emerald-800"
-              onClick={() => setAdding(true)}
-            >
-              + {t('stockUi.newCategory')}
-            </button>
-          )}
-        </fieldset>
+        <Field label={t('stockUi.categoryLabel')}>
+          <select
+            className="input"
+            value={categoryId || (categoryName ? '__new' : '')}
+            onChange={(e) => {
+              setCategoryId(e.target.value === '__new' ? '' : e.target.value);
+              if (e.target.value !== '__new') setCategoryName('');
+            }}
+          >
+            <option value="">{t('stockUi.noCategory')}</option>
+            {categoryName && <option value="__new">{categoryName}</option>}
+            {cats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         <fieldset className="space-y-2">
-          <legend className="label">{t('stockUi.measuredBy')}</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {MEASURES.map((m) => (
+          <legend className="label">{t('stockUi.howCount')}</legend>
+          <div className="grid grid-cols-5 gap-2">
+            {COUNT_KINDS.map((k) => (
               <button
-                key={m}
+                key={k}
                 type="button"
-                aria-pressed={measure === m}
-                onClick={() => setMeasure(m)}
-                className={`min-h-14 rounded-xl border-2 px-2 py-2 text-start transition ${measure === m ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
+                aria-pressed={kind === k}
+                onClick={() => setKind(k)}
+                className={`min-h-14 rounded-xl border-2 px-1 py-2 text-center text-sm font-semibold transition ${kind === k ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
               >
-                <span className="block font-semibold">{t(`stockUi.measure_${m}`)}</span>
-                <span className="block text-xs text-slate-600">{t(`stockUi.measure_${m}_eg`)}</span>
+                {kindLabel(k)}
               </button>
             ))}
           </div>
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <legend className="label">{t('stockUi.howBought')}</legend>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              aria-pressed={!inPacks}
-              onClick={() => setInPacks(false)}
-              className={`min-h-12 rounded-xl border-2 px-3 py-2 text-start font-semibold transition ${!inPacks ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
-            >
-              {t(`stockUi.buyPlain_${measure}`)}
-            </button>
-            <button
-              type="button"
-              aria-pressed={inPacks}
-              onClick={() => setInPacks(true)}
-              className={`min-h-12 rounded-xl border-2 px-3 py-2 text-start font-semibold transition ${inPacks ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-400'}`}
-            >
-              {t('stockUi.buyPack')}
-            </button>
-          </div>
-          {inPacks && (
+          {kind === 'pack' && (
             <div className="space-y-3 rounded-xl bg-slate-50 p-3">
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('stockUi.packName')}>
                 {PACK_NAMES.map((p) => (
@@ -342,35 +277,49 @@ export function NewItemDialog({
                     type="button"
                     className="seg-item border border-slate-300 bg-white"
                     aria-pressed={packLabel === p}
-                    onClick={() => {
-                      setPackLabel(p);
-                      if (p === 'dozen' && measure === 'pcs') setPackSize('12');
-                    }}
+                    onClick={() => setPackLabel(p)}
                   >
                     {p}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t('stockUi.packName')}>
-                  <input
-                    className="input"
-                    value={packLabel}
-                    maxLength={20}
-                    onChange={(e) => setPackLabel(e.target.value)}
-                  />
-                </Field>
-                <Field
-                  label={t('stockUi.packHolds', { pack: packLabel || '...', unit: contentUnit })}
-                >
-                  <input
-                    className="input"
-                    inputMode="decimal"
-                    value={packSize}
-                    onChange={(e) => setPackSize(e.target.value.replace(/[^\d.]/g, ''))}
-                    aria-label={t('stockUi.packSize')}
-                  />
-                </Field>
+              <div className="flex flex-wrap items-end gap-2">
+                <span className="pb-3 font-medium">1</span>
+                <div className="w-28">
+                  <Field label={t('stockUi.packName')}>
+                    <input
+                      className="input"
+                      value={packLabel}
+                      maxLength={20}
+                      onChange={(e) => setPackLabel(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <span className="pb-3 font-medium">=</span>
+                <div className="w-28">
+                  <Field label={t('stockUi.packSize')}>
+                    <input
+                      className="input"
+                      inputMode="decimal"
+                      value={packSize}
+                      onChange={(e) => setPackSize(e.target.value.replace(/[^\d.]/g, ''))}
+                      aria-label={t('stockUi.packSize')}
+                    />
+                  </Field>
+                </div>
+                <div className="seg" role="group" aria-label={t('stockUi.unit')}>
+                  {(['pcs', 'g', 'ml'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className="seg-item"
+                      aria-pressed={packContent === m}
+                      onClick={() => setPackContent(m)}
+                    >
+                      {m === 'pcs' ? t('stockUi.pieces') : m}
+                    </button>
+                  ))}
+                </div>
               </div>
               {packSize !== '' && size <= 1 && (
                 <p className="text-sm text-rose-700">{t('stockUi.packSizeHint')}</p>
@@ -401,32 +350,30 @@ export function NewItemDialog({
               />
             </Field>
           </div>
-          <p className="hint mt-2">{t('stockUi.haveHint')}</p>
         </div>
 
-        <Field label={t('stockUi.warnBelow', { unit: unit ? plural(unit.label, 2) : '...' })}>
-          <input
-            className="input"
-            inputMode="decimal"
-            value={warn}
-            onChange={(e) => setWarn(e.target.value.replace(/[^\d.]/g, ''))}
-            aria-label={t('stockPage.reorder')}
-          />
-        </Field>
-
-        {recipes && (
-          <>
-            <button
-              type="button"
-              className="flex items-center gap-1 text-sm font-semibold text-slate-600"
-              aria-expanded={more}
-              onClick={() => setMore(!more)}
-            >
-              <Icon name={more ? 'chevronDown' : 'chevronRight'} size={16} data-flip />
-              {t('stockUi.moreOptions')}
-            </button>
-            {more && (
-              <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+        <button
+          type="button"
+          className="flex items-center gap-1 text-sm font-semibold text-slate-600"
+          aria-expanded={more}
+          onClick={() => setMore(!more)}
+        >
+          <Icon name={more ? 'chevronDown' : 'chevronRight'} size={16} data-flip />
+          {t('stockUi.moreOptions')}
+        </button>
+        {more && (
+          <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+            <Field label={t('stockUi.warnBelow', { unit: unit ? plural(unit.label, 2) : '...' })}>
+              <input
+                className="input"
+                inputMode="decimal"
+                value={warn}
+                onChange={(e) => setWarn(e.target.value.replace(/[^\d.]/g, ''))}
+                aria-label={t('stockPage.reorder')}
+              />
+            </Field>
+            {recipes && (
+              <>
                 <Field label={t('stockPage.yield')}>
                   <input
                     className="input"
@@ -444,9 +391,9 @@ export function NewItemDialog({
                   />
                   {t('stockPage.isPrep')}
                 </label>
-              </div>
+              </>
             )}
-          </>
+          </div>
         )}
         <ErrorText error={error} />
       </div>

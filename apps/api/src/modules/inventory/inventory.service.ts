@@ -148,6 +148,27 @@ export interface IngredientInput {
   openingCostPaisaPerPurchase?: number | undefined;
 }
 
+/** Two items in use cannot share a name (case and extra spaces ignored); a deleted one frees its name. */
+async function assertNameFree(
+  q: Queryable,
+  branchId: string,
+  name: string,
+  exceptId?: string,
+): Promise<void> {
+  let query = q
+    .selectFrom('ingredients')
+    .select(['id', 'name'])
+    .where('branch_id', '=', branchId)
+    .where('is_active', '=', true)
+    .where(sql`lower(btrim(name))`, '=', name.trim().toLowerCase());
+  if (exceptId) query = query.where('id', '!=', exceptId);
+  const clash = await query.executeTakeFirst();
+  if (clash)
+    throw new AppError(409, 'ITEM_EXISTS', `There is already an item called ${clash.name}`, {
+      ingredientId: clash.id,
+    });
+}
+
 /** The category an ingredient is put in: by id, or by name (made if new); null clears it. */
 async function resolveCategory(
   q: Queryable,
@@ -186,6 +207,7 @@ export function createIngredient(ctx: AppContext, a: Actor, input: IngredientInp
       throw e instanceof StockError ? bad(e.message) : e;
     }
     if (factor <= 0) throw bad('The purchase-to-base factor must be above zero');
+    await assertNameFree(trx, a.branchId, input.name);
     const yieldBps = input.yieldBps ?? 10_000;
     const category = await resolveCategory(trx, a.branchId, input.categoryId, input.category);
     const ing = await trx
@@ -288,6 +310,12 @@ export function updateIngredient(
 ) {
   return withTx(ctx.db, async (trx) => {
     const before = await requireIngredient(trx, a.branchId, id, true);
+    // a new name, or bringing a deleted item back, must not collide with one in use
+    if (
+      (patch.name !== undefined && patch.name !== before.name) ||
+      (patch.isActive === true && !before.is_active)
+    )
+      await assertNameFree(trx, a.branchId, patch.name ?? before.name, id);
     const category =
       patch.categoryId !== undefined || patch.category !== undefined
         ? await resolveCategory(trx, a.branchId, patch.categoryId, patch.category)

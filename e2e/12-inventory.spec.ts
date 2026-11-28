@@ -37,12 +37,12 @@ test('the owner adds an ingredient with opening stock and writes the Tikka recip
 }) => {
   await login(page, 'owner');
   await admin(page, 'Stock');
-  await page.getByRole('button', { name: /New ingredient/ }).click();
-  const d = page.getByRole('dialog', { name: 'New ingredient' });
+  await page.getByRole('button', { name: /New item/ }).click();
+  const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('Mutton');
   await d.getByLabel('Opening quantity').fill('10');
   await d.getByLabel(/Opening price/).fill('1800');
-  await d.getByRole('button', { name: 'Create' }).click();
+  await d.getByRole('button', { name: 'Add item' }).click();
   await expect(page.getByTestId('ingredient-Mutton')).toContainText('10 kg');
   await expect(page.getByTestId('ingredient-Mutton')).toContainText('Rs 18,000'); // 10 kg at Rs 1,800
 
@@ -113,7 +113,7 @@ test('purchases raise stock, suppliers are paid later, wastage and expenses are 
   await expect(page.getByTestId('ingredient-Mutton')).toContainText('14.8 kg'); // + 5 kg
   await page.getByRole('button', { name: 'Use / waste' }).click();
   const w = page.getByRole('dialog', { name: 'Use / waste' });
-  await w.getByLabel('Ingredient').selectOption({ label: 'Mutton - 14.8 kg' });
+  await w.getByLabel('Item').selectOption({ label: 'Mutton - 14.8 kg' });
   await w.getByRole('button', { name: 'g', exact: true }).click(); // typed in grams
   await w.getByLabel(/Quantity/).fill('300');
   await w.getByRole('button', { name: 'Record' }).click();
@@ -156,14 +156,15 @@ test('low stock is flagged, the shopping list says how much to buy, and dishes w
   // other dishes still have no recipe: stock will not move when they sell
   await expect(page.getByText(/dishes have no recipe/)).toBeVisible();
 
-  await page.getByRole('button', { name: /New ingredient/ }).click();
-  const d = page.getByRole('dialog', { name: 'New ingredient' });
+  await page.getByRole('button', { name: /New item/ }).click();
+  const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('Cooking oil');
-  await d.getByRole('button', { name: /^Volume/ }).click();
+  await d.getByRole('button', { name: 'Litre', exact: true }).click();
   await d.getByLabel('Opening quantity').fill('2'); // litres
   await d.getByLabel('Opening price').fill('400');
+  await d.getByText('More options').click();
   await d.getByLabel('Reorder level').fill('5'); // warn below 5 litres
-  await d.getByRole('button', { name: 'Create' }).click();
+  await d.getByRole('button', { name: 'Add item' }).click();
   const row = page.getByTestId('ingredient-Cooking oil');
   await expect(row).toContainText('2 L');
   await expect(row).toContainText('Low stock');

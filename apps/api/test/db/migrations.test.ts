@@ -130,6 +130,7 @@ describe('phase 2 migration on a database that already has data', () => {
       '0006_hr_dues',
       '0007_stock_usage',
       '0008_stock_categories',
+      '0009_ingredient_name_when_active',
     ]);
     expect(await migrateUp(db.url, 'phase2')).toEqual([]);
 

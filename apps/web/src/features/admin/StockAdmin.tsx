@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { Loader } from '../../components/Loader';
-import { api } from '../../lib/api';
+import { ApiError, api } from '../../lib/api';
 import { formatRs, ltr } from '../../lib/money';
 import { can, useMe, useStockRecipes } from '../../lib/queries';
 import {
@@ -83,9 +83,13 @@ export function StockAdmin() {
     enabled: write && recipesOn,
   });
   const restore = async (i: Ingredient): Promise<void> => {
-    await api(`/inventory/ingredients/${i.id}`, { method: 'PATCH', body: { isActive: true } });
-    toast(t('stockUi.restored', { name: i.name }));
-    refresh();
+    try {
+      await api(`/inventory/ingredients/${i.id}`, { method: 'PATCH', body: { isActive: true } });
+      toast(t('stockUi.restored', { name: i.name }));
+      refresh();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('common.error'), 'warn');
+    }
   };
   const refresh = (): void => {
     void qc.invalidateQueries({ queryKey: ['ingredients'] });

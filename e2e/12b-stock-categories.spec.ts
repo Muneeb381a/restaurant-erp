@@ -28,23 +28,21 @@ test('the usual categories are added with one tap, and an item is picked from th
   await cats.getByRole('button', { name: 'Close' }).first().click();
 
   // chicken masala: typed, picked from the common items; it fills the category and the pack
-  await page.getByRole('button', { name: /New ingredient/ }).click();
-  const d = page.getByRole('dialog', { name: 'New ingredient' });
+  await page.getByRole('button', { name: /New item/ }).click();
+  const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('chicken mas');
   await d.getByRole('button', { name: 'Chicken masala', exact: true }).click();
-  await expect(d.getByRole('button', { name: 'Spices & masala' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(d.getByRole('button', { name: /^In packs/ })).toHaveAttribute(
+  await expect(d.getByLabel('Category').locator('option:checked')).toHaveText('Spices & masala');
+  await expect(d.getByRole('button', { name: 'Pack', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(d.getByLabel('Size of a pack')).toHaveValue('200');
   await d.getByLabel('Opening quantity').fill('10'); // packets
   await d.getByLabel('Opening price').fill('150'); // per packet
+  await d.getByText('More options').click();
   await d.getByLabel('Reorder level').fill('4');
-  await d.getByRole('button', { name: 'Create' }).click();
+  await d.getByRole('button', { name: 'Add item' }).click();
   const masala = page.getByTestId('ingredient-Chicken masala');
   await expect(masala).toContainText('10 packets');
   await expect(masala).toContainText('2 kg'); // 10 x 200 g
@@ -52,13 +50,13 @@ test('the usual categories are added with one tap, and an item is picked from th
   await expect(masala).toContainText('Rs 1,500');
 
   // bottles: counted in cartons, shown in cartons and bottles
-  await page.getByRole('button', { name: /New ingredient/ }).click();
-  const b = page.getByRole('dialog', { name: 'New ingredient' });
+  await page.getByRole('button', { name: /New item/ }).click();
+  const b = page.getByRole('dialog', { name: 'New item' });
   await b.getByLabel('Name', { exact: true }).fill('cola 1.5');
   await b.getByRole('button', { name: 'Cola 1.5 L bottle', exact: true }).click();
   await b.getByLabel('Opening quantity').fill('3'); // cartons of 6
   await b.getByLabel('Opening price').fill('900'); // per carton
-  await b.getByRole('button', { name: 'Create' }).click();
+  await b.getByRole('button', { name: 'Add item' }).click();
   const cola = page.getByTestId('ingredient-Cola 1.5 L bottle');
   await expect(cola).toContainText('3 cartons');
   await expect(cola).toContainText('18 pcs');
@@ -104,12 +102,12 @@ test('a supplier says what it supplies, and buying from it offers those items fi
 test('an item can be deleted (it disappears, its history stays) and restored', async ({ page }) => {
   await login(page);
   await page.goto('/admin/stock');
-  await page.getByRole('button', { name: /New ingredient/ }).click();
-  const d = page.getByRole('dialog', { name: 'New ingredient' });
+  await page.getByRole('button', { name: /New item/ }).click();
+  const d = page.getByRole('dialog', { name: 'New item' });
   await d.getByLabel('Name', { exact: true }).fill('Temp salt');
   await d.getByLabel('Opening quantity').fill('2');
   await d.getByLabel('Opening price').fill('80');
-  await d.getByRole('button', { name: 'Create' }).click();
+  await d.getByRole('button', { name: 'Add item' }).click();
   const row = page.getByTestId('ingredient-Temp salt');
   await expect(row).toContainText('2 kg');
 
@@ -121,7 +119,25 @@ test('an item can be deleted (it disappears, its history stays) and restored', a
   await ask.getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByTestId('ingredient-Temp salt')).toHaveCount(0);
 
+  // the name is free again: adding the same item works (a deleted item does not block it)
+  await page.getByRole('button', { name: /New item/ }).click();
+  const again = page.getByRole('dialog', { name: 'New item' });
+  await again.getByLabel('Name', { exact: true }).fill('Temp salt');
+  await again.getByLabel('Opening quantity').fill('5');
+  await again.getByLabel('Opening price').fill('80');
+  await again.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByTestId('ingredient-Temp salt')).toContainText('5 kg');
+
+  // two items in use cannot share a name: a clear message, nothing is lost
+  await page.getByRole('button', { name: /New item/ }).click();
+  const dup = page.getByRole('dialog', { name: 'New item' });
+  await dup.getByLabel('Name', { exact: true }).fill('temp SALT');
+  await dup.getByRole('button', { name: 'Add item' }).click();
+  await expect(dup.getByRole('alert')).toContainText('There is already an item called Temp salt');
+  await dup.getByRole('button', { name: 'Cancel' }).click();
+
+  // the old one is under "Deleted items"; it cannot come back while the new one is in use
   await page.getByRole('button', { name: /^Deleted items/ }).click();
   await page.getByRole('button', { name: 'Restore Temp salt' }).click();
-  await expect(page.getByTestId('ingredient-Temp salt')).toContainText('2 kg');
+  await expect(page.getByText('There is already an item called Temp salt').first()).toBeVisible();
 });

@@ -895,4 +895,40 @@ describe('deleting an ingredient', () => {
     // the cashier may not
     expect((await api(cashier).delete(`/inventory/ingredients/${id}`)).status).toBe(403);
   });
+
+  it('a deleted item frees its name; two items in use cannot share one', async () => {
+    const body = (name: string) => ({
+      name,
+      baseUom: 'pcs',
+      purchaseUom: 'carton',
+      purchaseToBase: 6,
+    });
+    const first = await api(store).post('/inventory/ingredients', body('Cold drink 1.5 L'));
+    expect(first.status).toBe(201);
+    // the same name, in other letters and spaces, is the same item: a clear message
+    const dup = await api(store).post('/inventory/ingredients', body('  cold DRINK 1.5 l '));
+    expect(dup.status).toBe(409);
+    expect(dup.body.code).toBe('ITEM_EXISTS');
+    expect(dup.body.ingredientId).toBe(first.body.id);
+    // delete it, add it again: allowed, and it is a separate item with a clean history
+    expect((await api(store).delete(`/inventory/ingredients/${first.body.id}`)).status).toBe(200);
+    const again = await api(store).post('/inventory/ingredients', body('Cold drink 1.5 L'));
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body.id).not.toBe(first.body.id);
+    // the old one cannot come back while the new one is in use
+    const back = await api(store).patch(`/inventory/ingredients/${first.body.id}`, {
+      isActive: true,
+    });
+    expect(back.status).toBe(409);
+    expect(back.body.code).toBe('ITEM_EXISTS');
+    // renaming onto a name in use is refused too
+    const other = await api(store).post('/inventory/ingredients', body('Another drink'));
+    expect(
+      (
+        await api(store).patch(`/inventory/ingredients/${other.body.id}`, {
+          name: 'cold drink 1.5 l',
+        })
+      ).status,
+    ).toBe(409);
+  });
 });
