@@ -2,6 +2,8 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
+  electron: true # downloads the Windows program the installer is built around
+  electron-winstaller: false
   esbuild: true # tsx / vite / vitest binary
   cpu-features: false # optional native accel for ssh2 (testcontainers) — not needed
   ssh2: false # optional native build; pure-JS fallback is fine

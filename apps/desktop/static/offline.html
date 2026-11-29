@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Restaurant POS</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          16px system-ui,
+          sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+      }
+      main {
+        background: #fff;
+        border-radius: 16px;
+        padding: 32px;
+        width: min(480px, 92vw);
+        box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      p {
+        color: #475569;
+        line-height: 1.5;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        width: 100%;
+        padding: 14px;
+        border: 0;
+        border-radius: 10px;
+        background: #047857;
+        color: #fff;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>No internet</h1>
+      <p>
+        The till has not been opened on this computer before, so it needs the internet once to load.
+        After that it keeps working without the internet and sends everything when the connection is
+        back.
+      </p>
+      <button id="r">Try again</button>
+    </main>
+    <script>
+      document.getElementById('r').addEventListener('click', () => window.till.retry());
+    </script>
+  </body>
+</html>

@@ -1,0 +1,51 @@
+{
+  "name": "@erp/desktop",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Restaurant POS for Windows: the till as an installed program (offline sales built in)",
+  "author": "Restaurant POS",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "dist": "node build.mjs && electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "pk.restaurant.pos",
+    "productName": "Restaurant POS",
+    "asar": true,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "static/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Restaurant-POS-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

@@ -29,7 +29,8 @@
     "tunnel": "node scripts/tunnel.mjs",
     "vercel:build": "node scripts/vercel-build.mjs",
     "vercel:local": "node scripts/vercel-local.mjs",
-    "test:e2e:pwa": "playwright test -c playwright.pwa.config.ts"
+    "test:e2e:pwa": "playwright test -c playwright.pwa.config.ts",
+    "desktop:dist": "pnpm --filter @erp/desktop dist"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

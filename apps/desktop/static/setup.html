@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Restaurant POS</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          16px system-ui,
+          sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+      }
+      main {
+        background: #fff;
+        border-radius: 16px;
+        padding: 32px;
+        width: min(480px, 92vw);
+        box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      p {
+        color: #475569;
+        line-height: 1.5;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 14px;
+        border: 1px solid #94a3b8;
+        border-radius: 10px;
+        margin: 12px 0;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        width: 100%;
+        padding: 14px;
+        border: 0;
+        border-radius: 10px;
+        background: #047857;
+        color: #fff;
+        cursor: pointer;
+      }
+      .err {
+        color: #b91c1c;
+        min-height: 1.4em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Restaurant POS</h1>
+      <p>
+        Type the address of your restaurant, exactly as it was given to you. You do this only once
+        on this computer.
+      </p>
+      <form id="f">
+        <label for="a">Restaurant address</label>
+        <input id="a" placeholder="https://.../r/your-restaurant" autocomplete="off" autofocus />
+        <p class="err" id="e" role="alert"></p>
+        <button type="submit">Continue</button>
+      </form>
+    </main>
+    <script>
+      document.getElementById('f').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const r = await window.till.saveAddress(document.getElementById('a').value);
+        if (!r.ok)
+          document.getElementById('e').textContent =
+            'This address does not look right. Check it and try again.';
+      });
+    </script>
+  </body>
+</html>
