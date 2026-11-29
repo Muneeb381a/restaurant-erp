@@ -68,8 +68,9 @@ export function reserveNumbers(ctx: AppContext, a: Actor, size: number): Promise
 }
 
 /**
- * A number from an offline till is valid only inside a block that till (or, for a login without a device, that person)
- * reserved on that business day. Whether it is still free is decided by the table's own unique key.
+ * A number from an offline till is valid only inside a block reserved in this branch for that business day. It is NOT tied to
+ * the person: at a change of shift another cashier may sign in and send what the first one sold. Whether the number is still
+ * free is decided by the table's own unique key.
  */
 export async function assertReservedNumber(
   q: Queryable,
@@ -78,23 +79,20 @@ export async function assertReservedNumber(
   type: 'ORDER' | 'BILL',
   no: number,
 ): Promise<void> {
-  let query = q
+  const ok = await q
     .selectFrom('number_blocks')
     .select('id')
     .where('branch_id', '=', a.branchId)
     .where('business_day_id', '=', dayId)
     .where('doc_type', '=', type)
     .where('from_no', '<=', no)
-    .where('to_no', '>=', no);
-  query = a.deviceId
-    ? query.where('device_id', '=', a.deviceId)
-    : query.where('created_by', '=', a.userId);
-  const ok = await query.executeTakeFirst();
+    .where('to_no', '>=', no)
+    .executeTakeFirst();
   if (!ok)
     throw new AppError(
       409,
       'NUMBER_NOT_RESERVED',
-      `Number ${no} was not reserved by this device for that day`,
+      `Number ${no} was not reserved in this branch for that day`,
       { docType: type, no },
     );
 }

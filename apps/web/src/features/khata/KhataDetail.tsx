@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryProblem } from '../../components/QueryProblem';
 import { Loader } from '../../components/Loader';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -82,7 +83,7 @@ export function KhataDetail() {
   }, [entries, filter]);
 
   if (acct.isPending) return <Loader />;
-  if (acct.isError || !acct.data) return <p className="p-4 text-rose-700">{t('common.error')}</p>;
+  if (acct.isError || !acct.data) return <QueryProblem className="m-4" error={acct.error} />;
   const a = acct.data;
   const manager = can(me.data, 'customer.manage');
   const use = creditUse(a.balancePaisa, a.creditLimitPaisa);

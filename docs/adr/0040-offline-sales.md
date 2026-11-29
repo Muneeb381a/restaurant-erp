@@ -42,3 +42,10 @@ needs no second code path. Number blocks mean tokens are not strictly increasing
 - Till: `lib/numbers.ts` (reserved numbers, topped up to 30 whenever fewer than 10 are left and the day is open), `lib/offline-sale.ts` (local pricing and totals with `packages/domain`, tax-on refusal), outbox kinds `BILL` and `SETTLE` replayed with `Idempotency-Key` and `X-Occurred-At`, an order whose earlier command failed waits, `OfflinePayPage` (route `order/:id/offline-pay`, receipt printed from the browser), settings, payment methods and branch kept on the device.
 - The "Sync centre" is the existing bar above every screen: it counts what waits, lists what the server refused with the reason, and lets a person retry or discard.
 - Tests: API `offline-sales.test.ts`, web `offline-sale.test.ts`, PWA e2e of a whole offline sale replayed to the server.
+
+## Hardening after review
+- Reserved numbers are tied to the branch and the business day, not to the person: at a change of shift another cashier may send what the first one sold. A number is still never used twice (unique keys).
+- A server that answers 5xx/429 while the till refreshes its login is "not reachable", never a reason to sign out; only a clear refusal ends the session.
+- Signing out while offline, or with sales waiting, asks first (signing in needs the internet).
+- The device cache keeps an order made offline even while its refresh fails, and is written at once for orders and when the window is hidden or closed.
+- Screens that need the server say "No internet" calmly instead of a red error.

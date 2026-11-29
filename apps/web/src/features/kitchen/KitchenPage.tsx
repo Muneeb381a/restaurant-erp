@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryProblem } from '../../components/QueryProblem';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAge } from '../../lib/age';
@@ -245,11 +246,7 @@ function KitchenBoardPage() {
           ))}
         </div>
 
-        {board.isError && (
-          <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">
-            {t('common.error')}
-          </p>
-        )}
+        {board.isError && <QueryProblem error={board.error} />}
 
         <div className="grid gap-4 lg:grid-cols-3">
           {COLUMNS.map((c) => (

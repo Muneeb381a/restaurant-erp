@@ -54,7 +54,7 @@ describe('numbers reserved for a till that is going offline', () => {
     expect((await api(cashier).post('/number-blocks', { size: 201 })).status).toBe(400);
   });
 
-  it('an offline order with its own id and a reserved number is accepted; any other number is refused', async () => {
+  it('an offline order with its own id and a reserved number is accepted; a number nobody reserved is refused', async () => {
     const blocks = (await api(cashier).post('/number-blocks', { size: 3 })).body;
     const id = crypto.randomUUID();
     const made = await api(cashier).post('/orders', {
@@ -79,10 +79,15 @@ describe('numbers reserved for a till that is going offline', () => {
     });
     expect(free.status).toBe(409);
     expect(free.body.code).toBe('NUMBER_NOT_RESERVED');
-    // a number reserved by someone else (another login without a device is told apart by person)
+    // a number reserved by a colleague is fine: at a change of shift another person sends what the first one sold
     const owners = await api(owner).post('/orders', { type: 'TAKEAWAY', orderNo: blocks.order.to });
-    expect(owners.status).toBe(409);
-    expect(owners.body.code).toBe('NUMBER_NOT_RESERVED');
+    expect(owners.status, JSON.stringify(owners.body)).toBe(201);
+    // ... but a number is never used twice
+    const twice = await api(cashier).post('/orders', {
+      type: 'TAKEAWAY',
+      orderNo: blocks.order.to,
+    });
+    expect(twice.status).toBeGreaterThanOrEqual(400);
   });
 
   it('a whole offline sale: bill with a reserved number (safe to repeat), then payment at the moment it happened', async () => {

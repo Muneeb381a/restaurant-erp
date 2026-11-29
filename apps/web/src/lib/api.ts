@@ -23,11 +23,21 @@ function refreshTokens(): Promise<Tokens | null> {
     const current = useAuth.getState().tokens;
     refreshing = (async () => {
       if (!current) return null;
-      const res = await fetch(`${apiBase()}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refreshToken: current.refreshToken }),
-      });
+      let res: Response;
+      try {
+        res = await fetch(`${apiBase()}/auth/refresh`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
+        });
+      } catch {
+        markDown();
+        throw new ApiError(0, 'OFFLINE', i18n.t('offline.cannotSave'), {});
+      }
+      // Only a clear "no" from the server ends the session. A server that is still waking up (5xx) or an odd answer must not
+      // sign the till out: sales kept on the device would then wait for a login nobody can do.
+      if (res.status >= 500 || res.status === 429 || res.status === 408)
+        throw new ApiError(0, 'OFFLINE', i18n.t('offline.cannotSave'), {});
       if (!res.ok) return null;
       const data = (await res.json()) as Tokens;
       const next = { accessToken: data.accessToken, refreshToken: data.refreshToken };

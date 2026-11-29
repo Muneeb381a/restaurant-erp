@@ -51,7 +51,8 @@ export function persistCache(qc: QueryClient): void {
   const save = (): void => {
     const entries: Entry[] = [];
     for (const q of qc.getQueryCache().getAll()) {
-      if (!KEYS.has(String(q.queryKey[0])) || q.state.status !== 'success') continue;
+      // keep what is on the device even while a refresh is failing: an order made offline is not on the server yet
+      if (!KEYS.has(String(q.queryKey[0])) || q.state.data === undefined) continue;
       entries.push({ key: [...q.queryKey], data: q.state.data, at: q.state.dataUpdatedAt });
     }
     const orders = entries
@@ -69,7 +70,13 @@ export function persistCache(qc: QueryClient): void {
     if (ev.type !== 'updated' || ev.action.type !== 'success') return;
     if (!KEYS.has(String(ev.query.queryKey[0]))) return;
     clearTimeout(timer);
-    timer = setTimeout(save, 2000);
+    // an order is saved almost at once (an order made offline exists nowhere else); the rest can wait a moment
+    timer = setTimeout(save, ev.query.queryKey[0] === 'order' ? 150 : 2000);
+  });
+  // the window is closed or refreshed: write what is waiting now
+  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') save();
   });
 }
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryProblem } from '../../components/QueryProblem';
 import { Loader } from '../../components/Loader';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -240,7 +241,7 @@ export function PayPage() {
   });
 
   if (bill.isPending || methods.isPending) return <Loader />;
-  if (!b || bill.isError) return <p className="p-4 text-rose-700">{t('common.error')}</p>;
+  if (!b || bill.isError) return <QueryProblem className="m-4" error={bill.error} />;
 
   const settled = b.status === 'SETTLED';
   const payable = b.status === 'PRE_BILLED';

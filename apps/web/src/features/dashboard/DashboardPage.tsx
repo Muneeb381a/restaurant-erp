@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { QueryProblem } from '../../components/QueryProblem';
 import { Loader } from '../../components/Loader';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -300,11 +301,7 @@ export function DashboardPage() {
         </div>
       )}
 
-      {q.isError && (
-        <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">
-          {t('common.error')}
-        </p>
-      )}
+      {q.isError && <QueryProblem error={q.error} />}
       {!d && !q.isError && <Loader />}
 
       {d && <Body d={d} lang={lang} />}

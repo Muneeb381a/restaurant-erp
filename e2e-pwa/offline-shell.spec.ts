@@ -157,10 +157,20 @@ test('with no internet a whole sale is made - order, bill, cash, receipt - and a
   await page.waitForTimeout(4000); // menu, settings and payment methods are kept
 
   await context.setOffline(true);
+  // every main screen opens with no internet and none of them crashes
+  for (const path of ['/bills', '/khata', '/kitchen', '/']) {
+    await page.goto(path);
+    await expect(page.getByRole('link', { name: 'Tables' }).first()).toBeVisible();
+    await expect(page.getByText('Something went wrong')).toHaveCount(0);
+  }
   await page.getByRole('button', { name: /^T4 / }).click();
   await expect(page.getByText(/Token\D*\d+/)).toBeVisible();
   await page.getByRole('button', { name: /^Plain Naan/ }).click();
   await page.getByRole('button', { name: /^Plain Naan/ }).click(); // two naan, Rs 50 each
+  // a refresh in the middle of the sale (the window is closed by mistake, the PC restarts): nothing is lost
+  await page.reload();
+  await expect(page.getByText(/Token\D*\d+/)).toBeVisible();
+  await expect(page.getByText(/3 change\(s\) waiting/)).toBeVisible();
   await page.getByRole('link', { name: /Bill and take payment/ }).click();
   await expect(page.getByTestId('offline-total')).toContainText('100');
   await page.getByRole('button', { name: 'Cash', exact: true }).click();

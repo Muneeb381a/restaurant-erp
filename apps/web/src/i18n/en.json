@@ -124,7 +124,10 @@
     "failedTitle": "Could not be saved",
     "failedHint": "The server refused these when the internet came back (for example the order was closed or the dish sold out). Check each one and tell the kitchen if needed.",
     "openOrder": "Open order",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "logoutOffline": "No internet. If you sign out now you cannot sign in again until the internet is back, and nobody could sell on this till. Sign out anyway?",
+    "logoutWaiting": "{{count}} sale change(s) are still waiting to be sent. They stay on this device and are sent after the next sign-in. Sign out anyway?",
+    "screenNeedsInternet": "No internet. This screen needs the internet to load; selling continues, and everything is sent when the connection is back."
   },
   "shell": {
     "day": "Business day",

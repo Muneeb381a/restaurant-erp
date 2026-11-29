@@ -11,6 +11,7 @@ import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { startLive, useLive } from '../../lib/live';
 import { useOnline } from '../../lib/online';
+import { useOutbox } from '../../lib/outbox';
 import { useNumberSupply } from '../../lib/numbers';
 import { useOutboxSync } from '../../lib/sync';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
@@ -142,6 +143,15 @@ function SignedIn() {
   });
 
   async function logout(): Promise<void> {
+    // signing in needs the internet: without it, or with sales still waiting to be sent, say so before leaving
+    const waiting = useOutbox.getState().items.length;
+    if (
+      (!online || waiting > 0) &&
+      !window.confirm(
+        t(online ? 'offline.logoutWaiting' : 'offline.logoutOffline', { count: waiting }),
+      )
+    )
+      return;
     try {
       await api('/auth/logout', { method: 'POST' });
     } catch {
