@@ -23,6 +23,7 @@ import { withTx, type Queryable } from '../../shared/tx';
 import { writeAudit } from '../audit/audit.service';
 import { queueCancelTickets } from '../kitchen/tickets';
 import { rememberCommand, replayOf } from './command-keys';
+import { assertReservedNumber } from './number-blocks';
 import {
   bumpVersion,
   getOrderFull,
@@ -151,6 +152,8 @@ async function guardTable<T>(
 // ───────────────────────────── create / header ─────────────────────────────
 
 export interface CreateOrderInput {
+  /** A reserved order (token) number, from an offline till (see number-blocks). */
+  orderNo?: number | undefined;
   /** Order id chosen by the till (an order taken offline); the same id again returns the order already made. */
   id?: string | undefined;
   type: 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY';
@@ -214,7 +217,10 @@ export async function createOrder(ctx: AppContext, a: Actor, input: CreateOrderI
         .executeTakeFirst();
       if (!list) throw bad(`Price list ${listCode} does not exist for this branch`);
 
-      const orderNo = await nextDocNo(trx, a.branchId, day.id, 'ORDER');
+      const orderNo =
+        input.orderNo !== undefined
+          ? (await assertReservedNumber(trx, a, day.id, 'ORDER', input.orderNo), input.orderNo)
+          : await nextDocNo(trx, a.branchId, day.id, 'ORDER');
       const row = await trx
         .insertInto('orders')
         .values({

@@ -34,6 +34,7 @@ function PageLoading() {
 // created once at module load: a new lazy() on every render would reload the page each time
 const OrderPage = page(() => import('../features/order/OrderPage'), 'OrderPage');
 const PayPage = page(() => import('../features/billing/PayPage'), 'PayPage');
+const OfflinePayPage = page(() => import('../features/billing/OfflinePayPage'), 'OfflinePayPage');
 const BillsPage = page(() => import('../features/billing/BillsPage'), 'BillsPage');
 const DashboardPage = page(() => import('../features/dashboard/DashboardPage'), 'DashboardPage');
 const KitchenPage = page(() => import('../features/kitchen/KitchenPage'), 'KitchenPage');
@@ -77,6 +78,7 @@ export function App() {
         <Route index element={<FloorPage />} />
         <Route path="order/:id" element={OrderPage} />
         <Route path="order/:id/pay" element={PayPage} />
+        <Route path="order/:id/offline-pay" element={OfflinePayPage} />
         <Route path="dashboard" element={DashboardPage} />
         <Route path="kitchen" element={KitchenPage} />
         <Route path="bills" element={BillsPage} />

@@ -14,6 +14,7 @@ import { matchesQuery } from '../../lib/search';
 import { ApiError, api } from '../../lib/api';
 import { formatRs, ltr } from '../../lib/money';
 import { topOf as topOfCat } from '../../lib/categories';
+import { priceLocalAdd } from '../../lib/offline-sale';
 import { useOutbox } from '../../lib/outbox';
 import { mode } from '../../lib/tenant';
 import { can, useKitchenScreen, useMe, useMenu, useOrder } from '../../lib/queries';
@@ -44,6 +45,10 @@ export function OrderPage() {
   const outboxItems = useOutbox((s) => s.items);
   const pending = useMemo(() => outboxItems.filter((c) => c.orderId === id), [outboxItems, id]);
   const pendingAdds = pending.filter((c) => c.kind === 'ADD' && c.state === 'WAITING').length;
+  const pendingTotal = pending.reduce(
+    (s, c) => s + (c.kind === 'ADD' ? (c.amountPaisa ?? 0) : 0),
+    0,
+  );
   const pendingSend = pending.some((c) => c.kind === 'SEND' && c.state === 'WAITING');
   const [category, setCategory] = useState<string | null>(null);
   // what sold most lately, best first: a one-tap shortcut for the usual orders
@@ -108,6 +113,13 @@ export function OrderPage() {
           body: { ...body },
           label: item && item.variants.length > 1 && variant ? `${name} (${variant.name})` : name,
           qty: body.qty ?? 1,
+          // priced here with the same domain code as the server, so the bill can be worked out without it
+          ...(item
+            ? (() => {
+                const p = priceLocalAdd(item, body);
+                return p ? { amountPaisa: p.lineTotalPaisa } : {};
+              })()
+            : {}),
         });
         toast(t('offline.kept'), 'warn');
         return null;
@@ -282,7 +294,8 @@ export function OrderPage() {
       nav('/');
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.code === 'UNSENT_ITEMS') setMessage(t('bill.unsent'));
+      if (e instanceof ApiError && e.code === 'OFFLINE') nav(`/order/${id}/offline-pay`);
+      else if (e instanceof ApiError && e.code === 'UNSENT_ITEMS') setMessage(t('bill.unsent'));
       else onError(e);
     },
   });
@@ -1018,6 +1031,11 @@ export function OrderPage() {
                 </button>
               </div>
             )}
+          {o.status === 'OPEN' && !o.held && pending.length > 0 && can(me.data, 'bill.create') && (
+            <Link to={`/order/${id}/offline-pay`} className="btn-bill btn-lg w-full">
+              {t('offlinePay.billOffline')} · {ltr(formatRs(o.subtotalPaisa + pendingTotal))}
+            </Link>
+          )}
           {(o.status === 'BILLED' || o.status === 'SETTLED') && (
             <Link to={`/order/${id}/pay`} className="btn-primary btn-lg w-full">
               {t('order.payIt')}

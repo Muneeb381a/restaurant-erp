@@ -5,16 +5,24 @@ import { useAuth } from './auth-store';
 import { useOnline } from './online';
 import { nextWaiting, useOutbox, waitingCount, type QueuedCommand } from './outbox';
 
+/** Every replayed write carries the moment it was made on the till and its own id as the Idempotency-Key. */
 function sendCommand(c: QueuedCommand): Promise<unknown> {
-  if (c.kind === 'CREATE')
-    return api('/orders', { method: 'POST', body: c.body, headers: { 'Idempotency-Key': c.id } });
-  return c.kind === 'ADD'
-    ? api(`/orders/${c.orderId}/items`, {
-        method: 'POST',
-        body: c.body,
-        headers: { 'Idempotency-Key': c.id },
-      })
-    : api(`/orders/${c.orderId}/send`, { method: 'POST', body: c.body });
+  const headers = { 'Idempotency-Key': c.id, 'X-Occurred-At': new Date(c.at).toISOString() };
+  switch (c.kind) {
+    case 'CREATE':
+      return api('/orders', { method: 'POST', body: c.body, headers });
+    case 'ADD':
+      return api(`/orders/${c.orderId}/items`, { method: 'POST', body: c.body, headers });
+    case 'SEND':
+      return api(`/orders/${c.orderId}/send`, { method: 'POST', body: c.body, headers });
+    case 'BILL':
+      return api(`/orders/${c.orderId}/bill`, { method: 'POST', body: c.body, headers });
+    case 'SETTLE':
+      // the bill was made by the BILL command just before: find it by its order
+      return api<{ id: string }>(`/orders/${c.orderId}/bill`).then((b) =>
+        api(`/bills/${b.id}/settle`, { method: 'POST', body: c.body, headers }),
+      );
+  }
 }
 
 let running = false;
@@ -46,6 +54,8 @@ export async function runOutbox(qc: QueryClient): Promise<void> {
       }
       await qc.invalidateQueries({ queryKey: ['order', next.orderId] });
       qc.removeQueries({ queryKey: ['floor'] });
+      if (next.kind === 'SETTLE' || next.kind === 'BILL')
+        void qc.invalidateQueries({ queryKey: ['bills'] });
     }
   } finally {
     running = false;

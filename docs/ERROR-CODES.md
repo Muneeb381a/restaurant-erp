@@ -75,6 +75,7 @@ Errors are RFC 7807 `application/problem+json` with a stable `code`. Codes are n
 | `PIN_WRONG` | 400 | Wrong clock-in PIN (never 401: the web app treats 401 as an expired session); `triesLeft` says how many remain |
 | `PIN_LOCKED` | 429 | Five wrong PINs: that person is locked out of the clock screen for 5 minutes |
 | `HOLIDAY_EXISTS` | 409 | That date is already a holiday |
+| `NUMBER_NOT_RESERVED` | 409 | An offline sale used an order or bill number this device did not reserve for that day (`docType`, `no`) |
 | `CATEGORY_EXISTS` | 409 | There is already a stock category with that name |
 | `ITEM_EXISTS` | 409 | There is already a stock item in use with that name (`ingredientId`); a deleted one does not count |
 | `LEAVE_OVERLAP` | 409 | The person already has leave on some of those days |

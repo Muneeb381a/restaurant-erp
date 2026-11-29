@@ -10,13 +10,14 @@ import type { AppContext } from '../../src/http/context';
 import { createHasher } from '../../src/modules/auth/password';
 import { PermissionCache } from '../../src/modules/auth/permissions-cache';
 import { MenuCache } from '../../src/modules/menu/menu-cache';
-import type { Clock } from '../../src/shared/clock';
+import { occurredAt, type Clock } from '../../src/shared/clock';
 import { startDb, type TestDb } from '../db/harness';
 
 export class MutableClock implements Clock {
   constructor(private t = new Date('2026-08-01T10:00:00Z')) {}
   now(): Date {
-    return new Date(this.t);
+    // a replayed offline sale keeps the moment it happened (as the real clock does)
+    return occurredAt.getStore() ?? new Date(this.t);
   }
   advance(ms: number): void {
     this.t = new Date(this.t.getTime() + ms);

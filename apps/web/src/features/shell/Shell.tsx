@@ -11,6 +11,7 @@ import { ApiError, api } from '../../lib/api';
 import { useAuth } from '../../lib/auth-store';
 import { startLive, useLive } from '../../lib/live';
 import { useOnline } from '../../lib/online';
+import { useNumberSupply } from '../../lib/numbers';
 import { useOutboxSync } from '../../lib/sync';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { OutboxBar } from './OutboxBar';
@@ -23,6 +24,7 @@ import {
   useFloor,
   useKitchenScreen,
   useMe,
+  usePaymentMethods,
   usePrinterHealth,
   useShift,
 } from '../../lib/queries';
@@ -83,6 +85,8 @@ function SignedIn() {
   const polling = useLive((x) => x.polling);
   const online = useOnline();
   useOutboxSync(useQueryClient());
+  useNumberSupply(!!day.data);
+  usePaymentMethods(); // kept on the device: an offline bill needs the methods
   const live = useLive((x) => x.connected) || polling; // polling is a normal state, not a fault
   const tablesBusy = (floor.data?.tables ?? []).filter((x) => x.status !== 'FREE').length;
   const tablesBilled = (floor.data?.tables ?? []).filter((x) => x.status === 'BILLED').length;

@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { toast } from '../../components/Toast';
 import { ApiError, api } from '../../lib/api';
 import { formatRs, ltr } from '../../lib/money';
+import { useNumbers } from '../../lib/numbers';
 import { useOutbox } from '../../lib/outbox';
 import { can, useCounterOrders, useDay, useFloor, useMe, useShift } from '../../lib/queries';
 import { formatAge } from '../../lib/age';
@@ -134,7 +135,7 @@ export function FloorPage() {
         nav(`/order/${e.body.orderId}`);
         return;
       }
-      setError(e instanceof ApiError ? e.message : t('common.error'));
+      setError(e instanceof ApiError || e instanceof Error ? e.message : t('common.error'));
     },
   });
 
@@ -169,19 +170,21 @@ export function FloorPage() {
    * the connection is back (the token number is given then). Only the day being open is assumed (the cached day).
    */
   function startOffline(body: { type: Order['type']; tableId?: string }): Order {
+    const orderNo = useNumbers.getState().takeOrder();
+    if (orderNo === null) throw new Error(t('offlinePay.noNumbers'));
     const id = crypto.randomUUID();
     const table = floor.data?.tables.find((x) => x.id === body.tableId);
     useOutbox.getState().enqueue({
       orderId: id,
       kind: 'CREATE',
-      body: { id, ...body },
+      body: { id, orderNo, ...body },
       label: table ? table.code : t(body.type === 'TAKEAWAY' ? 'order.takeaway' : 'order.delivery'),
       qty: 0,
     });
     toast(t('offline.keptOrder'), 'warn');
     return {
       id,
-      orderNo: 0,
+      orderNo,
       type: body.type,
       status: 'OPEN',
       held: false,
@@ -211,9 +214,12 @@ export function FloorPage() {
 
   function open(table: FloorTable): void {
     // a table whose bill is printed is waiting for payment: go straight to it
-    const queued = useOutbox
-      .getState()
-      .items.find((c) => c.kind === 'CREATE' && c.body.tableId === table.id);
+    const queued = useOutbox.getState().items.find(
+      (c, _i, all) =>
+        c.kind === 'CREATE' &&
+        c.body.tableId === table.id &&
+        !all.some((x) => x.kind === 'SETTLE' && x.orderId === c.orderId), // paid offline: the table is free again
+    );
     if (queued) nav(`/order/${queued.orderId}`);
     else if (table.order)
       nav(table.status === 'BILLED' ? `/order/${table.order.id}/pay` : `/order/${table.order.id}`);

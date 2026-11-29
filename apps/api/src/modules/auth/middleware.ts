@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { occurredAt } from '../../shared/clock';
 import { z } from 'zod';
 import { asyncHandler } from '../../http/async-handler';
 import type { AppContext } from '../../http/context';
@@ -11,7 +12,8 @@ export function authenticate(ctx: AppContext): RequestHandler {
     const header = req.header('authorization') ?? '';
     const m = /^Bearer (.+)$/.exec(header);
     if (!m) throw new AppError(401, 'UNAUTHENTICATED', 'Missing bearer token');
-    const now = ctx.clock.now();
+    // who may act is decided by the real time, never by the moment an offline sale happened (see shared/clock.ts)
+    const now = occurredAt.exit(() => ctx.clock.now());
     const claims = await verifyAccessToken(ctx.auth.jwtSecret, m[1]!, now);
 
     const row = await ctx.db

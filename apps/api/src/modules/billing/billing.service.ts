@@ -25,6 +25,7 @@ import { withTx, type Queryable } from '../../shared/tx';
 import { writeAudit } from '../audit/audit.service';
 import { CLEAN_STATE, isLocked, onFailure } from '../auth/lockout';
 import { clockTime } from '../kitchen/tickets';
+import { assertReservedNumber } from '../orders/number-blocks';
 import { bumpVersion, lockOrder, nextDocNo } from '../orders/orders.repo';
 import { assertEditable, checkVersion, type Actor } from '../orders/orders.service';
 import { chargeKhata, khataForBill } from '../khata/khata.service';
@@ -442,8 +443,10 @@ export function createBill(
   a: Actor,
   orderId: string,
   ifMatch: number | undefined,
+  /** A reserved bill number, from an offline till; sending it again for the same order returns that bill. */
+  billNo?: number,
 ) {
-  return withTx(ctx.db, (trx) => createBillTx(trx, ctx, a, orderId, ifMatch));
+  return withTx(ctx.db, (trx) => createBillTx(trx, ctx, a, orderId, ifMatch, billNo));
 }
 
 /** The pre-bill inside a transaction the caller already holds (the "print bill" shortcut bills and prints atomically). */
@@ -453,9 +456,21 @@ async function createBillTx(
   a: Actor,
   orderId: string,
   ifMatch: number | undefined,
+  billNo?: number,
 ) {
   {
     const order = await lockOrder(trx, a.branchId, orderId);
+    if (billNo !== undefined) {
+      // an offline bill that was already sent (the connection dropped before the answer): the same bill, not a second
+      const same = await trx
+        .selectFrom('bills')
+        .select('id')
+        .where('order_id', '=', orderId)
+        .where('bill_no', '=', billNo)
+        .where('status', '!=', 'VOID')
+        .executeTakeFirst();
+      if (same) return getBillView(trx, a.branchId, same.id);
+    }
     assertEditable(order);
     checkVersion(order, ifMatch, false);
 
@@ -490,7 +505,10 @@ async function createBillTx(
       paymentClass: 'CASH_OTHER',
       date: await billDate(trx, order.business_day_id),
     });
-    const billNo = await nextDocNo(trx, a.branchId, order.business_day_id, 'BILL');
+    const newBillNo =
+      billNo !== undefined
+        ? (await assertReservedNumber(trx, a, order.business_day_id, 'BILL', billNo), billNo)
+        : await nextDocNo(trx, a.branchId, order.business_day_id, 'BILL');
 
     const bill = await trx
       .insertInto('bills')
@@ -498,7 +516,7 @@ async function createBillTx(
         branch_id: a.branchId,
         business_day_id: order.business_day_id,
         order_id: orderId,
-        bill_no: billNo,
+        bill_no: newBillNo,
         status: 'PRE_BILLED',
         created_by: a.userId,
         ...totalsRow(totals),

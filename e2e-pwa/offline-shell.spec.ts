@@ -94,9 +94,9 @@ test('with no internet a table can be opened, a dish added, and it all reaches t
   await page.getByRole('button', { name: /^T3 / }).click();
   await expect(page).toHaveURL(/\/order\//);
   expect(Date.now() - t0, 'opening a table offline is instant').toBeLessThan(2500);
-  await expect(page.getByText('Token: when online')).toBeVisible();
+  await expect(page.getByText(/Token\D*\d+/)).toBeVisible();
   await page.waitForTimeout(8000); // longer than the reads' retries: the order must stay on screen after they give up
-  await expect(page.getByText('Token: when online')).toBeVisible();
+  await expect(page.getByText(/Token\D*\d+/)).toBeVisible();
   const t1 = Date.now();
   await page.getByRole('button', { name: /^Plain Naan/ }).click();
   await expect(page.getByText(/Kept|Waiting/i).first()).toBeVisible();
@@ -104,7 +104,81 @@ test('with no internet a table can be opened, a dish added, and it all reaches t
 
   await context.setOffline(false);
   // the order and its dish are sent by themselves; the order now has a real token
-  await expect(page.getByText('Token: when online')).toHaveCount(0, { timeout: 40_000 });
-  const orders = await (await request.get(`${API}/orders?status=active`, { headers: auth })).json();
-  expect(orders.items.some((o: { tableCode?: string }) => o.tableCode === 'T3')).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        const orders = await (
+          await request.get(`${API}/orders?status=active`, { headers: auth })
+        ).json();
+        return orders.items.some((o: { tableCode?: string }) => o.tableCode === 'T3');
+      },
+      { timeout: 40_000 },
+    )
+    .toBe(true);
+});
+
+test('with no internet a whole sale is made - order, bill, cash, receipt - and arrives with its own numbers and time', async ({
+  page,
+  context,
+  request,
+}) => {
+  const API = 'http://127.0.0.1:18082/api/v1';
+  const login1 = async (u: string) =>
+    (
+      await (
+        await request.post(`${API}/auth/login`, { data: { username: u, password: 'Dev#Passw0rd' } })
+      ).json()
+    ).accessToken as string;
+  const auth = { Authorization: `Bearer ${await login1('cashier')}` };
+  const own = { Authorization: `Bearer ${await login1('owner')}` };
+  const area = (await (await request.get(`${API}/areas`, { headers: own })).json()).items[0];
+  await request.post(`${API}/tables`, {
+    headers: own,
+    data: { code: 'T4', seats: 4, area_id: area.id },
+  });
+
+  await login(page, 'cashier');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await expect(page.getByRole('button', { name: /^T4 / })).toBeVisible();
+  // numbers are reserved from the server while online
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const k = Object.keys(localStorage).find((x) => x.includes('erp-numbers'));
+          const v = k ? JSON.parse(localStorage.getItem(k)!) : null;
+          return v ? v.state.orders.length : 0;
+        }),
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(5);
+  await page.waitForTimeout(4000); // menu, settings and payment methods are kept
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: /^T4 / }).click();
+  await expect(page.getByText(/Token\D*\d+/)).toBeVisible();
+  await page.getByRole('button', { name: /^Plain Naan/ }).click();
+  await page.getByRole('button', { name: /^Plain Naan/ }).click(); // two naan, Rs 50 each
+  await page.getByRole('link', { name: /Bill and take payment/ }).click();
+  await expect(page.getByTestId('offline-total')).toContainText('100');
+  await page.getByRole('button', { name: 'Cash', exact: true }).click();
+  await page.getByRole('button', { name: /^Take payment/ }).click();
+  // the receipt printed and the till is back on the floor, with the whole sale kept: order, 2 dishes, kitchen, bill, payment
+  await expect(page.getByText(/6 change\(s\) waiting/)).toBeVisible();
+
+  await context.setOffline(false);
+  // everything is replayed in order: order -> dishes -> kitchen -> bill -> payment
+  await expect
+    .poll(
+      async () => {
+        const bills = await (await request.get(`${API}/bills?limit=50`, { headers: auth })).json();
+        return (bills.items as { tableCode?: string; status: string }[]).some(
+          (b) => b.tableCode === 'T4' && b.status === 'SETTLED',
+        );
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(true);
 });

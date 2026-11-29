@@ -6,7 +6,17 @@ import { storageKey } from './tenant';
  * still show who is signed in, the menu, the floor and the orders it has already opened. Only these
  * keys are stored, only on this device, and everything is wiped on sign-out (ADR 0026).
  */
-const KEYS = new Set(['me', 'menu', 'order', 'floor', 'day', 'shift']);
+const KEYS = new Set([
+  'me',
+  'menu',
+  'order',
+  'floor',
+  'day',
+  'shift',
+  'settings',
+  'payment-methods',
+  'branch',
+]);
 const MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const MAX_ORDERS = 30;
 const NAME = (): string => storageKey('erp-cache');

@@ -27,6 +27,7 @@ import { ordersRouter } from '../modules/orders/orders.routes';
 import type { AppContext } from './context';
 import { errorHandler, notFound } from './errors';
 import { eventsRouter, notifyOnWrite } from './events';
+import { replayTime } from './replay-time';
 
 export interface AppOptions {
   /**
@@ -70,6 +71,7 @@ export function createApp(ctx: AppContext, opts: AppOptions = {}): Express {
   });
 
   const v1 = Router();
+  v1.use(replayTime); // an offline sale sent later keeps the moment it happened (X-Occurred-At)
   v1.use(notifyOnWrite);
   v1.use('/', eventsRouter(ctx, 20_000, opts.liveEvents !== false)); // GET /events (live change notifications)
   v1.use('/public', publicRouter(ctx)); // unauthenticated, read-only customer menu (QR code)

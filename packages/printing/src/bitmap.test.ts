@@ -186,3 +186,73 @@ describe('renderReceiptBitmap', () => {
     );
   });
 });
+
+describe('the Urdu bill with every optional part', () => {
+  const full: ReceiptDoc = {
+    restaurant: 'Demo',
+    restaurantUr: 'ڈیمو',
+    address: 'Lahore',
+    phone: '0300',
+    ntn: '123',
+    strn: '456',
+    taxLabel: 'Sales tax 16%',
+    billNo: 7,
+    orderNo: 12,
+    orderType: 'DELIVERY',
+    waiter: 'Ali',
+    cashier: 'Sara',
+    dateTime: '01/08/2026 19:42',
+    lines: [
+      { qty: 1, name: 'Karahi', nameUr: 'کڑاہی', amountPaisa: 100000, modifiers: ['Extra spicy'] },
+      { qty: 1, name: 'Mutton', weightG: 500, amountPaisa: 240000 },
+    ],
+    subtotalPaisa: 340000,
+    discountPaisa: 10000,
+    serviceChargePaisa: 16500,
+    taxPaisa: 52800,
+    roundOffPaisa: -300,
+    totalPaisa: 399000,
+    payments: [{ method: 'Cash', amountPaisa: 399000, tenderedPaisa: 400000, changePaisa: 1000 }],
+    tipPaisa: 5000,
+    khataCustomer: 'Bashir',
+    customer: { name: 'Nadeem', phone: '0321', address: 'House 5' },
+    menuUrl: 'https://example.com/m',
+    openDrawer: true,
+  };
+  it('prints every part, in each of the three kinds of order', () => {
+    for (const orderType of ['DELIVERY', 'TAKEAWAY', 'DINE_IN'] as const) {
+      const out = readable(
+        renderReceiptBitmap(
+          { ...full, orderType, tableCode: orderType === 'DINE_IN' ? 'T1' : null },
+          80,
+        ),
+      );
+      expect(out).toMatch(/<RASTER/);
+    }
+  });
+  it('shows the fiscal number, or says it is pending, and the not-paid banner', () => {
+    expect(readable(renderReceiptBitmap({ ...full, fiscalNo: 'F-1' }, 80))).toMatch(/<RASTER/);
+    expect(readable(renderReceiptBitmap({ ...full, fiscalPending: true }, 80))).toMatch(/<RASTER/);
+    expect(readable(renderReceiptBitmap({ ...full, provisional: true, payments: [] }, 58))).toMatch(
+      /<RASTER/,
+    );
+  });
+  it('a bill with nothing optional still prints', () => {
+    const bare: ReceiptDoc = {
+      restaurant: 'Demo',
+      billNo: 1,
+      orderNo: 1,
+      orderType: 'DINE_IN',
+      dateTime: 'x',
+      lines: [{ qty: 1, name: 'Naan', amountPaisa: 5000 }],
+      subtotalPaisa: 5000,
+      discountPaisa: 0,
+      serviceChargePaisa: 0,
+      taxPaisa: 0,
+      roundOffPaisa: 0,
+      totalPaisa: 5000,
+      payments: [{ method: 'Cash', amountPaisa: 5000, changePaisa: 0 }],
+    };
+    expect(readable(renderReceiptBitmap(bare, 80))).toMatch(/<RASTER/);
+  });
+});

@@ -2236,5 +2236,27 @@
     "whichItem": "Which item, how much",
     "leftAfter": "On the shelf after this: {{qty}}",
     "theItem": "The item"
+  },
+  "offlinePay": {
+    "title": "Bill and payment (no internet)",
+    "back": "Back to the order",
+    "note": "No internet: this bill is kept on this device and sent, with the time of the sale, when the internet is back. Discounts, credit (khata) and split bills need the internet.",
+    "billOffline": "Bill and take payment (offline)",
+    "bill": "Bill",
+    "payment": "Payment",
+    "service": "Service charge",
+    "roundOff": "Round off",
+    "total": "Total",
+    "method": "Payment method",
+    "received": "Cash received (Rs)",
+    "change": "Change to give",
+    "take": "Take payment",
+    "kept": "Saved on this device. It will be sent when the internet is back.",
+    "noNumbers": "No more token or bill numbers on this device. Connect to the internet once to get more.",
+    "blocked": {
+      "NO_SETTINGS": "This device has not yet kept the restaurant settings. Connect once to the internet, then it works offline.",
+      "TAX_ON": "Tax is switched on, so the total cannot be worked out without the server. Bills need the internet.",
+      "UNPRICED": "A dish in this order (for example a deal) cannot be priced without the internet."
+    }
   }
 }

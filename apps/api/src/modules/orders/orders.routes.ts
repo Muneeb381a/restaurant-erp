@@ -8,6 +8,7 @@ import { authenticate, requirePermission, resolveBranch } from '../auth/middlewa
 import * as day from '../day/day.service';
 import { getFloor, listOrders } from './floor.service';
 import { getOrderFull, type OrderView } from './orders.repo';
+import { reserveNumbers } from './number-blocks';
 import * as svc from './orders.service';
 
 const uuid = z.string().uuid();
@@ -18,6 +19,7 @@ const createBody = z
   .object({
     /** Chosen by a till that took the order while offline; sending it again returns the same order. */
     id: uuid.optional(),
+    orderNo: z.number().int().positive().max(2_000_000_000).optional(),
     type: z.enum(['DINE_IN', 'TAKEAWAY', 'DELIVERY']),
     tableId: uuid.optional(),
     guests: z.number().int().min(1).max(500).optional(),
@@ -208,6 +210,20 @@ export function ordersRouter(ctx: AppContext): Router {
     ...read,
     asyncHandler(async (req, res) => {
       send(res, await getOrderFull(ctx.db, req.branchId!, idParam.parse(req.params).id));
+    }),
+  );
+
+  // ───────── numbers for a till that is about to go offline (ADR 0040)
+  r.post(
+    '/number-blocks',
+    ...read,
+    requirePermission(ctx, 'order.create'),
+    asyncHandler(async (req, res) => {
+      const body = z
+        .object({ size: z.number().int().min(1).max(200).default(30) })
+        .strict()
+        .parse(req.body ?? {});
+      res.status(201).json(await reserveNumbers(ctx, await actor(req), body.size));
     }),
   );
 

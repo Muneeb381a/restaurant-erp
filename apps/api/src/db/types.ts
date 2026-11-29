@@ -809,6 +809,18 @@ export interface SupplierCategories {
   supplier_id: string;
 }
 
+export interface NumberBlocks {
+  branch_id: string;
+  business_day_id: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  device_id: string | null;
+  doc_type: string;
+  from_no: number;
+  id: Generated<string>;
+  to_no: number;
+}
+
 export interface Suppliers {
   branch_id: string;
   id: Generated<string>;
@@ -1133,6 +1145,7 @@ export interface DB {
   stocktake_lines: StocktakeLines;
   stocktakes: Stocktakes;
   supplier_payments: SupplierPayments;
+  number_blocks: NumberBlocks;
   stock_categories: StockCategories;
   supplier_categories: SupplierCategories;
   suppliers: Suppliers;

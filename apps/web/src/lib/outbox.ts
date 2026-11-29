@@ -3,9 +3,9 @@ import { persist } from 'zustand/middleware';
 import { storageKey } from './tenant';
 
 /**
- * Orders taken while the internet is down (ADR 0026). ONLY two kinds of command are ever kept on the
- * device: "add this dish to an order that is already open" and "send this order to the kitchen".
- * Payments, bills, discounts, voids, refunds and every other money action always need the server.
+ * Orders taken while the internet is down (ADR 0026). The commands kept on the device are the real API calls: create an order, add a dish, send to the kitchen, make the
+ * bill and take the payment (ADR 0040, with numbers reserved from the server). Discounts, khata, voids, refunds and every
+ * other money action still need the server.
  *
  * Each command has a random id that is also its Idempotency-Key, so a retry after a lost answer
  * cannot add a dish twice (the server stores the first answer with the key).
@@ -13,9 +13,11 @@ import { storageKey } from './tenant';
 export interface QueuedCommand {
   id: string;
   orderId: string;
-  kind: 'CREATE' | 'ADD' | 'SEND';
+  kind: 'CREATE' | 'ADD' | 'SEND' | 'BILL' | 'SETTLE';
   /** The request body (CREATE: the new order incl. its id; ADD: the dish, variant, quantity, extras, note). */
   body: Record<string, unknown>;
+  /** BILL / SETTLE: what was shown to the customer, kept for the Sync centre and the local receipt. */
+  amountPaisa?: number;
   /** What the cashier sees: the dish name, or "Send to kitchen". */
   label: string;
   qty: number;
@@ -68,8 +70,10 @@ export const useOutbox = create<OutboxState>()(
 
 /** The next command to send: the oldest one that is waiting (they must go in the order they were made). */
 export function nextWaiting(items: readonly QueuedCommand[]): QueuedCommand | undefined {
+  // an order whose earlier command was refused waits for a person: its later commands must not run ahead of it
+  const blocked = new Set(items.filter((c) => c.state === 'FAILED').map((c) => c.orderId));
   return items
-    .filter((c) => c.state === 'WAITING')
+    .filter((c) => c.state === 'WAITING' && !blocked.has(c.orderId))
     .reduce<QueuedCommand | undefined>((a, c) => (!a || c.at < a.at ? c : a), undefined);
 }
 

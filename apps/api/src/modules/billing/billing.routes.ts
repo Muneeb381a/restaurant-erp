@@ -63,9 +63,21 @@ export function billingRouter(ctx: AppContext): Router {
     ...read,
     requirePermission(ctx, 'bill.create'),
     asyncHandler(async (req, res) => {
+      const body = z
+        .object({ billNo: z.number().int().positive().max(2_000_000_000).optional() })
+        .strict()
+        .parse(req.body ?? {});
       res
         .status(201)
-        .json(await createBill(ctx, await actor(req), idParam.parse(req.params).id, ifMatch(req)));
+        .json(
+          await createBill(
+            ctx,
+            await actor(req),
+            idParam.parse(req.params).id,
+            ifMatch(req),
+            body.billNo,
+          ),
+        );
     }),
   );
   r.get(
