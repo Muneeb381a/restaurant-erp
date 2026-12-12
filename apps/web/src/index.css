@@ -296,6 +296,8 @@ html[lang='ur'] body {
   }
   .receipt-print,
   .receipt-print *,
+  .slip-pack,
+  .slip-pack *,
   .qr-poster,
   .qr-poster * {
     visibility: visible;
@@ -710,6 +712,33 @@ html[lang='ur'] body {
   .slip-print {
     position: fixed;
     inset: 0 auto auto 0;
+    box-shadow: none;
+    margin: 0;
+  }
+}
+
+/* several slips in ONE print job (Print KOT: the kitchen ticket twice and the token): each on its own page */
+.slip-pack {
+  display: none;
+}
+@media print {
+  body[data-printing='slips'] .slip-pack {
+    display: block;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 72mm;
+  }
+  body[data-printing='slips'] .slip-preview {
+    display: none;
+  }
+  .slip-pack .slip-page {
+    break-after: page;
+  }
+  .slip-pack .slip-page:last-child {
+    break-after: auto;
+  }
+  .slip-pack .slip-print {
+    position: static;
     box-shadow: none;
     margin: 0;
   }

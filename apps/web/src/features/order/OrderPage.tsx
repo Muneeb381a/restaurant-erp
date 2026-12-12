@@ -6,7 +6,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../../components/Icon';
 import { CategoryTabs, ItemCard, hueAt, type CategoryTile } from './MenuParts';
 import { CustomerDialog } from './CustomerDialog';
-import { KotSlip, SlipModal, TokenSlip, type KotTicketDoc, type TokenSlipDoc } from './Slips';
+import {
+  KotSlip,
+  SlipModal,
+  SlipPack,
+  TokenSlip,
+  type KotTicketDoc,
+  type TokenSlipDoc,
+} from './Slips';
 import { Modal } from '../../components/Modal';
 import { toast } from '../../components/Toast';
 import { localName } from '../../i18n';
@@ -189,6 +196,11 @@ export function OrderPage() {
   const [slip, setSlip] = useState<
     | { kind: 'token'; doc: TokenSlipDoc; language: 'en' | 'ur' }
     | { kind: 'kot'; doc: KotTicketDoc }
+    | {
+        kind: 'pack';
+        kot: KotTicketDoc | null;
+        token: { doc: TokenSlipDoc; language: 'en' | 'ur' } | null;
+      }
     | null
   >(null);
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -219,10 +231,22 @@ export function OrderPage() {
           .filter((c) => c.kind === 'ADD' && c.state === 'WAITING')
           .map((c) => ({ qty: c.qty, name: c.label, modifiers: [] as string[], note: null }));
         const lines = [...unsent, ...kept];
-        if (order.data && lines.length)
+        if (order.data && lines.length) {
+          const branch = qc.getQueryData<{ name: string; name_ur: string | null }>(['branch']);
           setSlip({
-            kind: 'kot',
-            doc: {
+            kind: 'pack',
+            token: {
+              language: i18n.language === 'ur' ? 'ur' : 'en',
+              doc: {
+                restaurant: branch?.name ?? '',
+                restaurantUr: branch?.name_ur ?? null,
+                orderNo: order.data.orderNo,
+                orderType: order.data.type,
+                tableCode: order.data.tableCode,
+                dateTime: new Date().toLocaleString('en-GB'),
+              },
+            },
+            kot: {
               orderNo: order.data.orderNo,
               orderType: order.data.type,
               tableCode: order.data.tableCode,
@@ -234,6 +258,7 @@ export function OrderPage() {
               sections: [{ station: 'KITCHEN', kotNo: 0, lines }],
             },
           });
+        }
         return null;
       }
     },
@@ -257,7 +282,21 @@ export function OrderPage() {
       // in the cloud the kitchen works from its screen, so "no printer" is not a problem to report;
       // without that screen the printed ticket IS the kitchen, so it must be reported
       // a ticket no printer took is printed from here, in a modal (and the browser's print dialog), like the bill
-      if (out.ticket) setSlip({ kind: 'kot', doc: out.ticket });
+      // one click, every paper: the kitchen ticket (twice) and the customer's token, each on its own page of one print job
+      void api<{
+        token: number;
+        printers: number;
+        browser: { doc: TokenSlipDoc; language: 'en' | 'ur' } | null;
+      }>(`/orders/${id}/print-token`, {
+        method: 'POST',
+        body: {},
+        headers: { 'idempotency-key': `ui-${crypto.randomUUID()}` },
+      })
+        .catch(() => null)
+        .then((tok) => {
+          if (out.ticket || tok?.browser)
+            setSlip({ kind: 'pack', kot: out.ticket ?? null, token: tok?.browser ?? null });
+        });
       if (out.unprinted.length && (mode.kind !== 'tenant' || !kitchenScreen))
         setMessage(t('order.noPrinter', { stations: out.unprinted.join(', ') }));
     },
@@ -1044,7 +1083,10 @@ export function OrderPage() {
         </div>
       </aside>
 
-      {slip && (
+      {slip?.kind === 'pack' && (
+        <SlipPack kot={slip.kot} token={slip.token} onClose={() => setSlip(null)} />
+      )}
+      {slip && slip.kind !== 'pack' && (
         <SlipModal
           title={t(slip.kind === 'token' ? 'slip.tokenTitle' : 'slip.kotTitle')}
           hint={t('slip.noPrinter')}

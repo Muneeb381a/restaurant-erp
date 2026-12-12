@@ -149,6 +149,15 @@ test('cashier opens the day and a shift, then takes an order at table T1', async
   // a sent line can no longer be edited, and voiding it needs a reason
   await expect(page.locator('aside').getByRole('button', { name: 'plus' })).toHaveCount(0);
 
+  // the kitchen tickets went to the (fake) printers; with no counter printer the token slip opens for the browser to print
+  const slip = page.getByRole('dialog', { name: 'Kitchen ticket (KOT) and token' });
+  if (
+    await slip.waitFor({ timeout: 3000 }).then(
+      () => true,
+      () => false,
+    )
+  )
+    await slip.getByRole('button', { name: 'Close' }).first().click();
   await page.getByRole('link', { name: /Back/ }).click();
   await expect(page.getByRole('button', { name: /T1/ })).toContainText('Occupied');
   await expect(page.getByRole('button', { name: /T1/ })).toContainText('Rs 3,120');

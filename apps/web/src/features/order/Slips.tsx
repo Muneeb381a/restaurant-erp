@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/Modal';
@@ -114,7 +115,7 @@ export function TokenSlip({ doc, language }: { doc: TokenSlipDoc; language: 'en'
 }
 
 /** The kitchen ticket: the token on top, every station under its own heading. */
-export function KotSlip({ doc }: { doc: KotTicketDoc }) {
+export function KotSlip({ doc, copy }: { doc: KotTicketDoc; copy?: string | undefined }) {
   const items = doc.sections.reduce(
     (n, s) => n + s.lines.reduce((m, l) => m + (l.weightG ? 1 : l.qty), 0),
     0,
@@ -122,6 +123,7 @@ export function KotSlip({ doc }: { doc: KotTicketDoc }) {
   return (
     <div className="slip-print">
       {doc.rush && <div className="slip-banner">*** RUSH ***</div>}
+      {copy && <div className="slip-center slip-strong">KOT COPY {copy}</div>}
       <div className="slip-center slip-strong slip-token-sm" dir="ltr">
         {doc.orderNo > 0 ? `TOKEN ${doc.orderNo}` : 'TOKEN -'}
       </div>
@@ -208,5 +210,97 @@ export function SlipModal({
       <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{hint}</p>
       <div className="flex justify-center rounded-lg bg-slate-100 p-3">{children}</div>
     </Modal>
+  );
+}
+
+/** How many kitchen tickets one "Print KOT" prints (the kitchen's copy and the counter's copy). */
+export const KOT_COPIES = 2;
+
+/**
+ * One click, several papers: the kitchen ticket KOT_COPIES times and the customer's token, each on its own page of ONE print
+ * job (so the roll printer cuts between them). The modal shows what will come out; the pages themselves are drawn into
+ * <body> and shown only while printing (index.css), like the receipt.
+ */
+export function SlipPack({
+  kot,
+  token,
+  onClose,
+}: {
+  kot: KotTicketDoc | null;
+  token: { doc: TokenSlipDoc; language: 'en' | 'ur' } | null;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const pages: { key: string; node: React.ReactNode }[] = [];
+  if (kot)
+    for (let n = 1; n <= KOT_COPIES; n++)
+      pages.push({
+        key: `kot${n}`,
+        node: <KotSlip doc={kot} copy={KOT_COPIES > 1 ? `${n}/${KOT_COPIES}` : undefined} />,
+      });
+  if (token)
+    pages.push({
+      key: 'token',
+      node: <TokenSlip doc={token.doc} language={token.language} />,
+    });
+
+  const printAll = (): void => {
+    document.body.dataset.printing = 'slips';
+    window.addEventListener(
+      'afterprint',
+      () => {
+        delete document.body.dataset.printing;
+      },
+      { once: true },
+    );
+    window.print();
+  };
+  // the print window opens by itself, once; the modal stays for another try
+  useEffect(() => {
+    const id = requestAnimationFrame(() => requestAnimationFrame(printAll));
+    return () => {
+      cancelAnimationFrame(id);
+      delete document.body.dataset.printing;
+    };
+  }, []);
+
+  return (
+    <>
+      <Modal
+        title={t('slip.packTitle', { count: pages.length })}
+        size="sm"
+        onClose={onClose}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={onClose}>
+              {t('common.close')}
+            </button>
+            <button className="btn-primary" onClick={printAll}>
+              <Icon name="printer" size={18} />
+              {t('slip.printAll', { count: pages.length })}
+            </button>
+          </>
+        }
+      >
+        <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+          {t('slip.packHint', { count: pages.length })}
+        </p>
+        <div className="slip-preview flex flex-col items-center gap-3 rounded-lg bg-slate-100 p-3">
+          {pages.map((p) => (
+            <div key={p.key}>{p.node}</div>
+          ))}
+        </div>
+      </Modal>
+      {createPortal(
+        <div className="slip-pack">
+          {pages.map((p) => (
+            <div key={p.key} className="slip-page">
+              {p.node}
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

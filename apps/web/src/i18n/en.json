@@ -2027,7 +2027,10 @@
     "tokenTitle": "Token slip",
     "kotTitle": "Kitchen ticket (KOT)",
     "print": "Print",
-    "noPrinter": "No printer is connected, so it was not printed. Press Print to print it from this screen."
+    "noPrinter": "No printer is connected, so it was not printed. Press Print to print it from this screen.",
+    "packTitle": "Kitchen ticket (KOT) and token",
+    "printAll": "Print {{count}} papers",
+    "packHint": "One click prints {{count}} papers, each on its own page: the kitchen ticket twice, then the customer's token. If the print window did not open, press the button."
   },
   "stockUi": {
     "items": "Items",

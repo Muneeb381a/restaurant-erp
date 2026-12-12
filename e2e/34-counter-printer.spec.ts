@@ -256,5 +256,8 @@ test('a dish from a station with no printer: Print KOT opens a modal with the ti
   await expect(slip).toContainText('TOKEN');
   await expect(slip).toContainText('TAKEAWAY');
   await expect(slip).toContainText('1 x Plain Naan');
-  await expect(slip.getByRole('button', { name: 'Print' })).toBeVisible();
+  await expect(slip.getByRole('button', { name: 'Print' }).last()).toBeVisible();
+  // one click, three papers: the kitchen ticket twice, then the customer's token
+  await expect(slip).toContainText('KOT COPY 1/2');
+  await expect(slip).toContainText('KOT COPY 2/2');
 });

@@ -13,11 +13,15 @@ const PIN = '1234';
 
 test.describe.configure({ mode: 'serial' });
 
-const listen = async (sink: string[]): Promise<Server> => {
+// Print KOT also prints the customer's token on the counter printer: it is not a receipt
+const listen = async (sink: string[], skipTokens = false): Promise<Server> => {
   const server = createServer((socket) => {
     const chunks: Buffer[] = [];
     socket.on('data', (c) => chunks.push(c));
-    socket.on('close', () => sink.push(Buffer.concat(chunks).toString('latin1')));
+    socket.on('close', () => {
+      const text = Buffer.concat(chunks).toString('latin1');
+      if (!(skipTokens && text.includes('TOKEN') && !text.includes('TOTAL'))) sink.push(text);
+    });
     socket.on('error', () => undefined);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -40,7 +44,7 @@ test.beforeAll(async () => {
   });
   const auth = { Authorization: `Bearer ${(await t.json()).accessToken}` };
 
-  receiptPrinter = await listen(receipts);
+  receiptPrinter = await listen(receipts, true);
   kitchenPrinter = await listen(kot);
   const mk = async (name: string, kind: 'RECEIPT' | 'KOT', port: number): Promise<string> => {
     const r = await api.post(`${API}/printers`, {
