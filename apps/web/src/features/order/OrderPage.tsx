@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader } from '../../components/Loader';
 import { Fragment, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,6 +45,8 @@ export function OrderPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const qc = useQueryClient();
+  // a dish still being saved is not on the server yet: Print KOT waits for it, or the ticket would miss it
+  const saving = useIsMutating() > 0;
   const order = useOrder(id);
   const menu = useMenu(order.data ? PRICE_LIST[order.data.type] : undefined);
 
@@ -1029,7 +1031,7 @@ export function OrderPage() {
                 )}
                 <button
                   className="btn-send btn-lg flex-1"
-                  disabled={send.isPending}
+                  disabled={send.isPending || saving}
                   onClick={() => send.mutate()}
                 >
                   {counterMode ? t('order.printKot') : t('order.send')}
