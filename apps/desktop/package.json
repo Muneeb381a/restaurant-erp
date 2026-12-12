@@ -2,14 +2,13 @@
   "name": "@erp/desktop",
   "private": true,
   "version": "1.0.0",
-  "description": "Restaurant POS for Windows: the till as an installed program (offline sales built in)",
+  "description": "Restaurant POS for Windows: the till with its own database and server on the computer (works with no internet)",
   "author": "Restaurant POS",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",
-    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "dist": "node build.mjs && electron-builder --win nsis --publish never"
+    "dist": "node build-server.mjs && node build.mjs && electron-builder --win nsis --publish never"
   },
   "build": {
     "appId": "pk.restaurant.pos",
@@ -40,12 +39,26 @@
       "perMachine": false,
       "deleteAppDataOnUninstall": false,
       "artifactName": "Restaurant-POS-Setup-${version}.${ext}"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "resources/pg",
+        "to": "pg"
+      },
+      {
+        "from": "resources/server",
+        "to": "server"
+      },
+      {
+        "from": "resources/web",
+        "to": "web"
+      }
+    ]
   },
   "devDependencies": {
     "electron": "^33.4.11",
     "electron-builder": "^25.1.8",
-    "typescript": "^5.9.3",
-    "vitest": "^2.1.9"
+    "embedded-postgres": "16.16.0-beta.19",
+    "typescript": "^5.9.3"
   }
 }

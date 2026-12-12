@@ -47,6 +47,8 @@ const schema = z
     TENANT_CACHE_MAX: z.coerce.number().int().min(1).max(200).default(25),
     /** How many proxies sit in front of the API (Vercel: 1), so `req.ip` is the visitor, not the proxy. */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).optional(),
+    /** Folder with the built web app: when set, this process serves it too (the installed Windows program). */
+    WEB_DIR: z.string().min(1).optional(),
     /** `off`: no live stream (serverless has no memory shared between requests); screens poll instead. */
     LIVE_EVENTS: z.enum(['on', 'off']).optional(),
   })

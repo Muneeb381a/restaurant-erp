@@ -1,9 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-/** The two local pages of the program (first-run address, "no internet") talk to the main process through this. */
+/** The two local pages of the program (first-run form, "could not start") talk to the main process through this. */
 contextBridge.exposeInMainWorld('till', {
-  saveAddress: (address: string): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('address:save', address) as Promise<{ ok: boolean }>,
-  currentAddress: (): Promise<string> => ipcRenderer.invoke('address:get') as Promise<string>,
+  firstRun: (form: unknown): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('firstrun:submit', form) as Promise<{ ok: boolean; error?: string }>,
   retry: (): void => ipcRenderer.send('retry'),
 });

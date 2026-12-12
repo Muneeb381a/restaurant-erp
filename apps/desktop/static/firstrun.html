@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Restaurant POS</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          16px system-ui,
+          sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+      }
+      main {
+        background: #fff;
+        border-radius: 16px;
+        padding: 32px;
+        width: min(480px, 92vw);
+        box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      p {
+        color: #475569;
+        line-height: 1.5;
+      }
+      label {
+        display: block;
+        margin-top: 12px;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 14px;
+        border: 1px solid #94a3b8;
+        border-radius: 10px;
+        margin-top: 4px;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        width: 100%;
+        padding: 14px;
+        border: 0;
+        border-radius: 10px;
+        background: #047857;
+        color: #fff;
+        cursor: pointer;
+        margin-top: 16px;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      .err {
+        color: #b91c1c;
+        min-height: 1.4em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Set up your restaurant</h1>
+      <p>
+        This is done once on this computer. The owner login you choose here is used to sign in and
+        add the menu, tables and staff.
+      </p>
+      <form id="f">
+        <label for="r">Restaurant name</label>
+        <input id="r" required minlength="2" maxlength="80" autofocus />
+        <label for="n">Owner's name</label>
+        <input id="n" required minlength="2" maxlength="80" />
+        <label for="u">Owner's login name</label>
+        <input id="u" required minlength="3" maxlength="40" autocomplete="off" />
+        <label for="p">Password (at least 8 characters)</label>
+        <input
+          id="p"
+          type="password"
+          required
+          minlength="8"
+          maxlength="100"
+          autocomplete="new-password"
+        />
+        <p class="err" id="e" role="alert"></p>
+        <button id="b" type="submit">Create restaurant</button>
+      </form>
+    </main>
+    <script>
+      document.getElementById('f').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const b = document.getElementById('b');
+        b.disabled = true;
+        b.textContent = 'Please wait...';
+        const r = await window.till.firstRun({
+          restaurantName: document.getElementById('r').value.trim(),
+          ownerName: document.getElementById('n').value.trim(),
+          ownerUsername: document.getElementById('u').value.trim(),
+          ownerPassword: document.getElementById('p').value,
+        });
+        if (!r.ok) {
+          document.getElementById('e').textContent = r.error || 'Something went wrong. Try again.';
+          b.disabled = false;
+          b.textContent = 'Create restaurant';
+        }
+      });
+    </script>
+  </body>
+</html>

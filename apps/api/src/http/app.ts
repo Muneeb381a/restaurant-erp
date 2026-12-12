@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import express, { Router, type Express } from 'express';
 import { sql } from 'kysely';
 import { avatarRouter, logoRouter } from '../modules/admin/branding.routes';
@@ -37,6 +38,8 @@ export interface AppOptions {
   liveEvents?: boolean;
   /** Proxies in front of the API: makes `req.ip` the visitor's address. */
   trustProxyHops?: number;
+  /** A folder with the built web app: served by this process (the installed Windows program, ADR 0042). */
+  webDir?: string;
 }
 
 export function createApp(ctx: AppContext, opts: AppOptions = {}): Express {
@@ -102,7 +105,32 @@ export function createApp(ctx: AppContext, opts: AppOptions = {}): Express {
   v1.use('/', branchRouter(ctx)); // /branch, /settings
   app.use('/api/v1', v1);
 
+  if (opts.webDir) serveWeb(app, opts.webDir);
+
   app.use(notFound);
   app.use(errorHandler);
   return app;
+}
+
+/**
+ * The built web app from a folder, with the app's own router taking every other address (so a refresh on
+ * /order/12 works). The service worker and manifest are never cached; hashed files under /assets for a year.
+ */
+function serveWeb(app: Express, dir: string): void {
+  const root = path.resolve(dir);
+  app.use(
+    express.static(root, {
+      index: false,
+      setHeaders: (res, file) => {
+        if (/[\\/](sw\.js|manifest\.webmanifest)$/.test(file))
+          res.setHeader('cache-control', 'no-cache');
+        else if (/[\\/]assets[\\/]/.test(file))
+          res.setHeader('cache-control', 'public, max-age=31536000, immutable');
+      },
+    }),
+  );
+  app.get(/^\/(?!api\/|health$).*/, (_req, res) => {
+    res.setHeader('cache-control', 'no-cache');
+    res.sendFile(path.join(root, 'index.html'));
+  });
 }

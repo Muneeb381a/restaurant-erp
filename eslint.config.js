@@ -7,6 +7,7 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/release/**',
+      'apps/desktop/resources/**',
       '.vercel/**',
       '**/coverage/**',
       '**/node_modules/**',

@@ -28,3 +28,6 @@ for example `https://<host>/r/<code>/`.
 - The installer is **not code-signed**: Windows SmartScreen will say "unknown publisher" until a signing certificate is bought
   and set in electron-builder (`win.certificateFile`).
 - No automatic update yet: a new installer is run over the old one. Silent printing without the print window is a later step.
+
+> **Superseded in part by ADR 0042:** the program no longer opens a cloud address; it carries its own database and server and opens the till
+> from them. The window rules (one instance, locked to the till's own address, devTools off) are unchanged.

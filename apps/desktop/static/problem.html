@@ -23,7 +23,7 @@
         background: #fff;
         border-radius: 16px;
         padding: 32px;
-        width: min(480px, 92vw);
+        width: min(520px, 92vw);
         box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
       }
       h1 {
@@ -33,15 +33,7 @@
       p {
         color: #475569;
         line-height: 1.5;
-      }
-      input {
-        width: 100%;
-        box-sizing: border-box;
-        font: inherit;
-        padding: 14px;
-        border: 1px solid #94a3b8;
-        border-radius: 10px;
-        margin: 12px 0;
+        overflow-wrap: anywhere;
       }
       button {
         font: inherit;
@@ -54,34 +46,22 @@
         color: #fff;
         cursor: pointer;
       }
-      .err {
-        color: #b91c1c;
-        min-height: 1.4em;
-      }
     </style>
   </head>
   <body>
     <main>
-      <h1>Restaurant POS</h1>
-      <p>
-        Type the address of your restaurant, exactly as it was given to you. You do this only once
-        on this computer.
-      </p>
-      <form id="f">
-        <label for="a">Restaurant address</label>
-        <input id="a" placeholder="https://.../r/your-restaurant" autocomplete="off" autofocus />
-        <p class="err" id="e" role="alert"></p>
-        <button type="submit">Continue</button>
-      </form>
+      <h1 id="h">The till could not start</h1>
+      <p id="m"></p>
+      <button id="b" type="button">Try again</button>
     </main>
     <script>
-      document.getElementById('f').addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const r = await window.till.saveAddress(document.getElementById('a').value);
-        if (!r.ok)
-          document.getElementById('e').textContent =
-            'This address does not look right. Check it and try again.';
-      });
+      const msg = decodeURIComponent(location.hash.slice(1));
+      document.getElementById('m').textContent = msg;
+      if (msg.startsWith('Starting')) {
+        document.getElementById('h').textContent = 'Starting the till';
+        document.getElementById('b').hidden = true;
+      }
+      document.getElementById('b').addEventListener('click', () => window.till.retry());
     </script>
   </body>
 </html>

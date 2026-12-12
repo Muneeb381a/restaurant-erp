@@ -12,3 +12,4 @@ test-results
 .vercel
 backups/
 apps/desktop/release/
+apps/desktop/resources/

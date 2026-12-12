@@ -41,6 +41,7 @@ if (isCloudMode(env)) {
   const server = createApp(ctx, {
     liveEvents: env.LIVE_EVENTS !== 'off',
     trustProxyHops: env.TRUST_PROXY_HOPS ?? 0,
+    webDir: env.WEB_DIR,
   }).listen(env.PORT, () => {
     logger.info({ port: env.PORT, embeddedWorker }, 'api listening');
   });
