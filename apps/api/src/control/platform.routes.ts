@@ -20,6 +20,7 @@ import {
   suspendTenant,
   tenantHealth,
   updateTenant,
+  createSyncKey,
   createTenant,
   type AdminPrincipal,
   type PlatformDeps,
@@ -181,10 +182,18 @@ export function platformRouter(d: PlatformDeps): Router {
           contactPhone: phone.optional(),
           notes: z.string().trim().max(500).optional(),
           plan: text(30).optional(),
+          mirror: z.boolean().optional(),
         })
         .strict()
         .parse(req.body);
       res.status(201).json(await createTenant(d, admin(req), b, req.ip));
+    }),
+  );
+  r.post(
+    '/platform/tenants/:id/sync-key',
+    auth,
+    asyncHandler(async (req, res) => {
+      res.status(201).json(await createSyncKey(d, admin(req), id.parse(req.params).id, req.ip));
     }),
   );
   r.get(

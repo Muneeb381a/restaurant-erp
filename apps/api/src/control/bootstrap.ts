@@ -16,6 +16,8 @@ export interface BootstrapInput {
   ownerUsername: string;
   ownerPassword: string;
   phone?: string | null;
+  /** A temporary password the platform made up must be changed; one the owner chose (installed program) need not. Default: true. */
+  mustChangePassword?: boolean;
 }
 
 /**
@@ -87,8 +89,14 @@ export async function bootstrapRestaurant(
     if (!owner.rows[0]) throw new Error('The OWNER role is missing: were the migrations applied?');
     await client.query(
       `INSERT INTO users(branch_id, role_id, username, full_name, password_hash, must_change_password)
-       VALUES (NULL, $1, $2, $3, $4, true)`,
-      [owner.rows[0].id, input.ownerUsername, input.ownerName, passwordHash],
+       VALUES (NULL, $1, $2, $3, $4, $5)`,
+      [
+        owner.rows[0].id,
+        input.ownerUsername,
+        input.ownerName,
+        passwordHash,
+        input.mustChangePassword ?? true,
+      ],
     );
     await client.query('COMMIT');
     return { created: true };

@@ -76,6 +76,12 @@ Errors are RFC 7807 `application/problem+json` with a stable `code`. Codes are n
 | `PIN_LOCKED` | 429 | Five wrong PINs: that person is locked out of the clock screen for 5 minutes |
 | `HOLIDAY_EXISTS` | 409 | That date is already a holiday |
 | `NUMBER_NOT_RESERVED` | 409 | An offline sale used an order or bill number this device did not reserve for that day (`docType`, `no`) |
+| `TENANT_NOT_MIRROR` | 409 | A sync key was asked for a restaurant that was not created as a mirror (ADR 0042) |
+| `MIRROR_READ_ONLY` | 409 | The cloud copy of a restaurant that works on its own computer refuses changes; make them on that computer |
+| `SYNC_KEY_INVALID` | 401 | The sync key is wrong, was replaced, or the restaurant is not an active mirror (one answer for all, so guesses learn nothing) |
+| `SYNC_UNKNOWN_TABLE` | 422 | A sync batch named a table the cloud does not have (the computer and the cloud run different versions) |
+| `SYNC_TABLE_NOT_MIRRORED` | 422 | A sync batch named a table that is deliberately not mirrored |
+| `SYNC_BAD_ITEM` | 422 | A sync change without its row |
 | `CATEGORY_EXISTS` | 409 | There is already a stock category with that name |
 | `ITEM_EXISTS` | 409 | There is already a stock item in use with that name (`ingredientId`); a deleted one does not count |
 | `LEAVE_OVERLAP` | 409 | The person already has leave on some of those days |

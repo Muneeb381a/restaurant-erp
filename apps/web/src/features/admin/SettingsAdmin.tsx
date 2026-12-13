@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../components/Icon';
 import { api } from '../../lib/api';
 import { parseRs } from '../../lib/money';
+import { CloudCopy } from './CloudCopy';
 import { PrintHelp } from './PrintHelp';
 import { LogoControls } from './LogoControls';
 import { ErrorText, Field, PageHead, Toggle } from './ui';
@@ -128,6 +129,10 @@ export function SettingsAdmin() {
         </p>
       )}
       <ErrorText error={saveBranch.error ?? setSetting.error} />
+
+      <Section icon="chart" title={t('cloudCopy.title')} hint={t('cloudCopy.hint')}>
+        <CloudCopy />
+      </Section>
 
       <Section icon="printer" title={t('printHelp.title')} hint={t('printHelp.hint')}>
         <PrintHelp />

@@ -66,6 +66,7 @@ export function NewTenantDialog({ onClose, onDone }: { onClose: () => void; onDo
   const [ownerUsername, setOwnerUsername] = useState('owner');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [mirror, setMirror] = useState(false);
   const [made, setMade] = useState<Provisioned | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +82,7 @@ export function NewTenantDialog({ onClose, onDone }: { onClose: () => void; onDo
           ownerUsername: ownerUsername.trim() || undefined,
           contactPhone: phone.trim() || undefined,
           notes: notes.trim() || undefined,
+          ...(mirror ? { mirror: true } : {}),
         },
       }),
     onSuccess: (out) => setMade(out),
@@ -115,12 +117,16 @@ export function NewTenantDialog({ onClose, onDone }: { onClose: () => void; onDo
           </>
         }
       >
-        <Credentials
-          name={made.tenant.name}
-          slug={made.tenant.slug}
-          username={made.owner.username}
-          password={made.owner.temporaryPassword}
-        />
+        {made.tenant.mirrorMode ? (
+          <p>{t('platform.mirrorCreated')}</p>
+        ) : (
+          <Credentials
+            name={made.tenant.name}
+            slug={made.tenant.slug}
+            username={made.owner.username}
+            password={made.owner.temporaryPassword}
+          />
+        )}
       </Modal>
     );
 
@@ -209,6 +215,12 @@ export function NewTenantDialog({ onClose, onDone }: { onClose: () => void; onDo
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
+          <span>
+            <b>{t('platform.mirror')}</b> {t('platform.mirrorHint')}
+          </span>
         </label>
         <label className="block space-y-1">
           <span className="label">{t('platform.notes')}</span>

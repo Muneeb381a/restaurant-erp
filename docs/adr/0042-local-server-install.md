@@ -50,3 +50,28 @@ live database kept up to date from it.
 - Known limits: Urdu thermal bitmap receipts use the stubbed drawing library in this build (browser printing is unaffected);
   the cloud address mode of ADR 0041 is replaced by this; the installer is unsigned (OPEN-QUESTIONS #52).
 - Checked with `node scripts/desktop-smoke.mjs` (first start, owner login, second start with data kept) and on the packaged program.
+
+## Phase 2 built: the cloud copy (mirror)
+- **Queue.** Migration 0025: `sync_outbox` plus a row trigger (`zz_sync_capture`) on every business table, installed ONLY by the local program
+  (`sync_install_triggers()` in `local.ts prepare`, so a cloud database never queues its own writes). Each row holds the table, the operation, the
+  primary key and the whole row after the change. Not mirrored: sessions, print queues and helper keys, the internal event queue, offline-number
+  blocks and per-day counters. The roles, role permissions and tax categories the migrations seeded before the triggers existed are queued once
+  (`sync_baseline()`), so both sides carry the same ids.
+- **Send.** `modules/sync/sync.worker.ts` sends up to 500 rows (about 3 MB) per request, oldest first, to `POST /api/v1/sync/push` with
+  `Authorization: Bearer <restaurant code>.<secret>`. It deletes from the queue only what the cloud confirmed. Failure (no internet, wrong key,
+  a rejected row) keeps the rows, stores the reason (`sync_config.last_error`) and backs off from 3 s to 60 s. The owner sees the state in
+  Settings -> Cloud copy (`GET /sync/status`, `PUT /sync/config`, permission `settings.manage`, audited without the key).
+- **Apply.** `control/sync-receiver.ts`: one transaction per batch; `sync_state.last_seq` (row locked) makes a repeated batch a no-op; each row is an
+  UPDATE (or INSERT ... ON CONFLICT DO NOTHING when new). Rows are replayed in the order they were written, so the cloud's own guards
+  (append-only payments, immutable settled bills, shift-open checks) see the same transitions and nothing is bypassed or weakened.
+- **Mirror restaurants.** Created by the platform admin with `mirror: true`: database + migrations, no owner (the computer's users arrive by sync),
+  seeded roles/tax categories cleared, and `audit_log`'s sequence moved to 10^15 so a sign-in audited on the cloud never takes a number the computer
+  will send. A mirror refuses every write except sign-in/refresh/sign-out (`MIRROR_READ_ONLY`). The sync key is created once per restaurant
+  (`POST /platform/tenants/:id/sync-key`), stored as a SHA-256 hash; a new key switches the old one off. A wrong key, a normal restaurant and a
+  suspended one all answer the same `SYNC_KEY_INVALID`.
+- **Limits.** Sync starts from the first start of a version that has the triggers: a computer that already holds sales from before (an install
+  of phase 1 that was used) needs the snapshot step (phase 3). A row the cloud rejects for good (for example a computer on a newer version than
+  the cloud) stops the queue behind it; the status shows the reason and nothing is lost. The queue grows without limit while no cloud copy is set
+  up (a few MB a month for one restaurant).
+- Tested in `apps/api/test/http/sync-mirror.test.ts` (two real databases: a whole sale arrives once with every guard in force, repeats change
+  nothing, wrong key / unmirrored table refused, the copy refuses writes, a failed round keeps its rows).

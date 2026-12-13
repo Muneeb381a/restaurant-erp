@@ -50,6 +50,10 @@ export interface TenantsTable {
   suspended_at: Nullable<Date>;
   suspended_reason: Nullable<string>;
   archived_at: Nullable<Date>;
+  mirror_mode: Generated<boolean>;
+  sync_key_hash: Nullable<string>;
+  last_sync_at: Nullable<Date>;
+  last_sync_seq: Nullable<number>;
 }
 
 export interface PlatformAuditLogTable {

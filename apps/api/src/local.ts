@@ -21,10 +21,19 @@ async function prepare(): Promise<void> {
   if (!url) throw new Error('DATABASE_URL is not set');
   await migrateUp(url, 'core');
   await migrateUp(url, 'phase2');
+  // from here on every change is also queued for the cloud copy; the rows the migrations seeded are queued once
+  const setup = new pg.Client({ connectionString: url });
+  await setup.connect();
+  try {
+    await setup.query('SELECT sync_install_triggers()');
+    await setup.query('SELECT sync_baseline()');
+  } finally {
+    await setup.end();
+  }
   const raw = await readStdin();
   let created = false;
   if (raw) {
-    const input = JSON.parse(raw) as BootstrapInput;
+    const input = { ...(JSON.parse(raw) as BootstrapInput), mustChangePassword: false }; // the owner chose this password themselves
     created = (await bootstrapRestaurant(url, input, createHasher())).created;
   }
   const client = new pg.Client({ connectionString: url });

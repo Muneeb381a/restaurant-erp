@@ -1640,7 +1640,14 @@
       "PLATFORM_LOGIN": "Admin signed in",
       "PLATFORM_LOGIN_FAILED": "Failed sign-in",
       "PLATFORM_LOGIN_LOCKED": "Admin locked out"
-    }
+    },
+    "mirror": "Mirror (copy of a restaurant that works on its own computer)",
+    "mirrorHint": "No owner is created here; the data arrives from the restaurant's computer and sales are refused on this copy.",
+    "mirrorCreated": "The mirror is ready. Open it and make the sync key to give to the restaurant.",
+    "syncKey": "Sync key",
+    "syncKeyHint": "The key the restaurant's computer uses to send its data. Making a new one switches the old one off.",
+    "syncKeyMake": "Make key",
+    "syncKeyOnce": "Copy it now: it is shown only once."
   },
   "landing": {
     "title": "Restaurant POS",
@@ -2264,5 +2271,18 @@
       "TAX_ON": "Tax is switched on, so the total cannot be worked out without the server. Bills need the internet.",
       "UNPRICED": "A dish in this order (for example a deal) cannot be priced without the internet."
     }
+  },
+  "cloudCopy": {
+    "title": "Cloud copy",
+    "hint": "This computer keeps the restaurant's data. A copy is sent to the internet within seconds, so you can see reports from anywhere. Selling never waits for it.",
+    "notSetUp": "Not connected. Enter the address and sync key you were given.",
+    "upToDate": "Everything is sent (last at {{time}}).",
+    "sending_one": "Sending… {{count}} change waiting.",
+    "sending_other": "Sending… {{count}} changes waiting.",
+    "problem_one": "Could not send: {{error}}. {{count}} change is waiting and nothing is lost.",
+    "problem_other": "Could not send: {{error}}. {{count}} changes are waiting and nothing is lost.",
+    "address": "Address of the online copy",
+    "key": "Sync key",
+    "save": "Save"
   }
 }

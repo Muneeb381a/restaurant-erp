@@ -5,6 +5,7 @@ import { createApp } from './http/app';
 import { TcpTransport } from './modules/printing/print.service';
 import { startFiscalWorker } from './modules/fiscal/fiscal.worker';
 import { startPrintWorker } from './modules/printing/print.worker';
+import { startSyncWorker } from './modules/sync/sync.worker';
 import { createLogger } from './shared/logger';
 
 const env = loadEnv();
@@ -37,6 +38,7 @@ if (isCloudMode(env)) {
   const embeddedWorker = (env.EMBEDDED_WORKER ?? String(env.NODE_ENV !== 'production')) === 'true';
   const stopPrint = embeddedWorker ? startPrintWorker(ctx, new TcpTransport()) : null;
   const stopFiscal = embeddedWorker ? startFiscalWorker(ctx) : null;
+  const stopSync = embeddedWorker ? startSyncWorker(ctx) : null; // idle until the owner enters the cloud address and key
 
   const server = createApp(ctx, {
     liveEvents: env.LIVE_EVENTS !== 'off',
@@ -51,6 +53,7 @@ if (isCloudMode(env)) {
     server.close();
     await stopPrint?.();
     await stopFiscal?.();
+    await stopSync?.();
     await ctx.db.destroy();
     process.exit(0);
   };

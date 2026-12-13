@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import type { Kysely, Selectable } from 'kysely';
 import pg from 'pg';
@@ -273,6 +273,9 @@ export function presentTenant(t: TenantRow) {
     activatedAt: t.activated_at,
     suspendedAt: t.suspended_at,
     suspendedReason: t.suspended_reason,
+    mirrorMode: t.mirror_mode,
+    hasSyncKey: !!t.sync_key_hash,
+    lastSyncAt: t.last_sync_at,
   };
 }
 
@@ -320,6 +323,8 @@ export interface NewTenant {
   contactPhone?: string | undefined;
   notes?: string | undefined;
   plan?: string | undefined;
+  /** A copy fed by the restaurant's own computer (ADR 0042): no owner is created here, sales are refused. */
+  mirror?: boolean | undefined;
 }
 
 export interface Provisioned {
@@ -359,6 +364,7 @@ export async function createTenant(
         contact_phone: input.contactPhone ?? null,
         notes: input.notes ?? null,
         plan: input.plan ?? 'STANDARD',
+        mirror_mode: input.mirror ?? false,
         created_by: admin.id,
       })
       .returningAll()
@@ -446,23 +452,29 @@ export async function runProvisioning(
     await fail('migrate', e);
   }
 
-  // 3. the restaurant and its owner
-  const temporaryPassword = generateTempPassword();
+  // 3. the restaurant and its owner. A mirror gets neither: everything, owner included, arrives from the restaurant's computer.
+  //    The reference rows the migrations seeded (roles, tax categories) are removed from this empty database first, because the
+  //    computer sends its own copies (with its own ids).
+  const temporaryPassword = t.mirror_mode ? '' : generateTempPassword();
   try {
-    const out = await bootstrapRestaurant(
-      directUrl,
-      {
-        restaurantName: t.name,
-        ownerName: t.owner_name,
-        ownerUsername: t.owner_username,
-        ownerPassword: temporaryPassword,
-        phone: t.contact_phone,
-      },
-      d.hasher,
-    );
-    // already set up by an earlier attempt whose answer was lost: give the owner a fresh password
-    if (!out.created)
-      await resetOwnerPassword(directUrl, t.owner_username, temporaryPassword, d.hasher);
+    if (t.mirror_mode) {
+      await clearSeededReferenceRows(directUrl);
+    } else {
+      const out = await bootstrapRestaurant(
+        directUrl,
+        {
+          restaurantName: t.name,
+          ownerName: t.owner_name,
+          ownerUsername: t.owner_username,
+          ownerPassword: temporaryPassword,
+          phone: t.contact_phone,
+        },
+        d.hasher,
+      );
+      // already set up by an earlier attempt whose answer was lost: give the owner a fresh password
+      if (!out.created)
+        await resetOwnerPassword(directUrl, t.owner_username, temporaryPassword, d.hasher);
+    }
   } catch (e) {
     await fail('set up restaurant', e);
   }
@@ -704,3 +716,51 @@ export async function auditTrail(
   if (opts.tenantId) q = q.where('platform_audit_log.tenant_id', '=', opts.tenantId);
   return q.execute();
 }
+
+/** Empties roles / role_permissions / tax_categories of a mirror's brand-new database. Refuses if anything else exists. */
+async function clearSeededReferenceRows(directUrl: string): Promise<void> {
+  const client = new pg.Client({ connectionString: directUrl });
+  await client.connect();
+  try {
+    const used = await client.query(
+      `SELECT (SELECT count(*) FROM branches) + (SELECT count(*) FROM users) + (SELECT count(*) FROM audit_log) AS n`,
+    );
+    if (Number(used.rows[0].n) > 0) return; // not empty: the computer's copy will be applied on top of what is there
+    await client.query('TRUNCATE role_permissions, roles, tax_categories CASCADE');
+    // what this copy writes itself (a sign-in is audited) must never take a number the computer will send later
+    await client.query('ALTER SEQUENCE audit_log_id_seq RESTART WITH 1000000000000000');
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Makes (or replaces) the key the restaurant's computer uses to send its data. The key is shown once; only its hash is kept.
+ * Replacing it switches the old key off at once.
+ */
+export async function createSyncKey(
+  d: PlatformDeps,
+  admin: AdminPrincipal,
+  id: string,
+  ip?: string,
+): Promise<{ syncKey: string }> {
+  const t = await tenantOrThrow(d, id);
+  if (!t.mirror_mode)
+    throw new AppError(
+      409,
+      'TENANT_NOT_MIRROR',
+      'Only a restaurant created as a mirror can receive data from a computer',
+    );
+  if (t.status !== 'ACTIVE')
+    throw new AppError(409, 'TENANT_BAD_STATE', 'The restaurant is not active');
+  const syncKey = `${t.slug}.${randomBytes(24).toString('hex')}`;
+  await d.control
+    .updateTable('tenants')
+    .set({ sync_key_hash: hashSyncKey(syncKey) })
+    .where('id', '=', t.id)
+    .execute();
+  await audit(d, admin.id, 'TENANT_SYNC_KEY_CREATED', t.id, { slug: t.slug }, ip);
+  return { syncKey };
+}
+
+export const hashSyncKey = (key: string): string => createHash('sha256').update(key).digest('hex');

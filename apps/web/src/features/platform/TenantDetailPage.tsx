@@ -59,6 +59,7 @@ export function TenantDetailPage() {
     setMessage(e instanceof ApiError ? e.message : t('common.error'));
   };
 
+  const [syncKey, setSyncKey] = useState<string | null>(null);
   const run = useMutation({
     mutationFn: (p: { path: string; body?: unknown }) =>
       platformApi<unknown>(`/tenants/${id}/${p.path}`, { method: 'POST', body: p.body ?? {} }),
@@ -66,6 +67,8 @@ export function TenantDetailPage() {
       if (p.path === 'reset-owner') {
         const r = out as { username: string; temporaryPassword: string };
         setCredentials({ username: r.username, password: r.temporaryPassword });
+      } else if (p.path === 'sync-key') {
+        setSyncKey((out as { syncKey: string }).syncKey);
       } else if (p.path === 'retry') {
         const r = out as { owner: { username: string; temporaryPassword: string } };
         setCredentials({ username: r.owner.username, password: r.owner.temporaryPassword });
@@ -208,6 +211,25 @@ export function TenantDetailPage() {
       {(live || x.status === 'SUSPENDED') && (
         <section className="card divide-y divide-slate-200">
           <h2 className="px-4 py-3 text-base font-semibold">{t('platform.manage')}</h2>
+          {x.mirrorMode && (
+            <Row
+              title={t('platform.syncKey')}
+              hint={t('platform.syncKeyHint')}
+              button={
+                <button className="btn-secondary" onClick={() => run.mutate({ path: 'sync-key' })}>
+                  {t('platform.syncKeyMake')}
+                </button>
+              }
+            />
+          )}
+          {syncKey && (
+            <div className="space-y-1 px-4 py-3">
+              <p className="hint">{t('platform.syncKeyOnce')}</p>
+              <code className="block break-all rounded bg-slate-100 p-2 text-sm" dir="ltr">
+                {syncKey}
+              </code>
+            </div>
+          )}
           <Row
             title={t('platform.resetOwner')}
             hint={t('platform.resetOwnerHint')}

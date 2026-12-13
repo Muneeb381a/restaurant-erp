@@ -107,6 +107,9 @@ export interface Tenant {
   contactPhone: string | null;
   notes: string | null;
   lastError: string | null;
+  mirrorMode: boolean;
+  hasSyncKey: boolean;
+  lastSyncAt: string | null;
   createdAt: string;
   activatedAt: string | null;
   suspendedAt: string | null;

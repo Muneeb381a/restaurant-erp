@@ -17,6 +17,7 @@ import { khataRouter } from '../modules/khata/khata.routes';
 import { inventoryRouter } from '../modules/inventory/inventory.routes';
 import { hrRouter } from '../modules/hr/hr.routes';
 import { payrollRouter } from '../modules/hr/payroll.routes';
+import { syncRouter } from '../modules/sync/sync.routes';
 import { reportsRouter } from '../modules/reports/reports.routes';
 import { fiscalRouter } from '../modules/fiscal/fiscal.routes';
 import { taxRouter } from '../modules/tax/tax.routes';
@@ -94,6 +95,7 @@ export function createApp(ctx: AppContext, opts: AppOptions = {}): Express {
   v1.use('/', payrollRouter(ctx)); // /payroll-runs /payslips /pay-items
   v1.use('/', hrRouter(ctx)); // /employees /attendance /attendance-clock /holidays
   v1.use('/', setupRouter(ctx)); // /setup/status: what is still missing before selling
+  v1.use('/', syncRouter(ctx)); // /sync/status /sync/config: the cloud copy (local program)
   v1.use('/', reportsRouter(ctx)); // /reports/dashboard
   v1.use('/', fiscalRouter(ctx)); // /fiscal/summary /fiscal/jobs /fiscal/reconciliation
   v1.use('/', taxRouter(ctx)); // /tax/categories /tax/rules /tax/readiness

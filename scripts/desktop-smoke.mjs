@@ -22,6 +22,19 @@ const login = (page) =>
     });
     return r.status;
   });
+const queued = (page) =>
+  page.evaluate(async () => {
+    const l = await fetch('/api/v1/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'owner', password: 'Secret123!' }),
+    });
+    const { accessToken } = await l.json();
+    const r = await fetch('/api/v1/sync/status', {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    return r.status === 200 ? (await r.json()).waiting : -r.status;
+  });
 const must = (cond, msg) => {
   if (!cond) throw new Error(`SMOKE FAILED: ${msg}`);
   console.log(`ok: ${msg}`);
@@ -38,6 +51,9 @@ try {
   await page.click('#b');
   await page.waitForURL(/127\.0\.0\.1/, { timeout: 120_000 });
   must((await login(page)) === 200, 'first start: owner can sign in');
+  const q = await queued(page);
+  console.log('queued', q);
+  must(q > 10, 'first start: the owner and the set-up rows are queued for the cloud copy');
   await app.close();
 
   app = await launch();
@@ -46,5 +62,9 @@ try {
   must((await login(page)) === 200, 'second start: straight to the till, owner still signs in');
   await app.close();
 } finally {
-  rmSync(ud, { recursive: true, force: true });
+  try {
+    rmSync(ud, { recursive: true, force: true });
+  } catch {
+    /* a stopping database may still hold the folder; the temp folder is cleaned later */
+  }
 }

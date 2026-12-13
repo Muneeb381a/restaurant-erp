@@ -14,6 +14,8 @@ export interface TenantRuntime {
   id: string;
   slug: string;
   name: string;
+  /** A copy fed by the restaurant's own computer: it refuses sales here (ADR 0042). */
+  mirror: boolean;
   ctx: AppContext;
   app: Express;
 }
@@ -63,7 +65,7 @@ export class TenantRegistry {
     }
     const row = await this.d.control
       .selectFrom('tenants')
-      .select(['id', 'slug', 'name', 'status', 'db_url_enc', 'suspended_reason'])
+      .select(['id', 'slug', 'name', 'status', 'db_url_enc', 'suspended_reason', 'mirror_mode'])
       .where('slug', '=', slug)
       .executeTakeFirst();
     if (!row) {
@@ -128,7 +130,10 @@ export class TenantRegistry {
     this.warm.set(slug, e);
   }
 
-  private build(row: { id: string; slug: string; name: string }, url: string): Entry {
+  private build(
+    row: { id: string; slug: string; name: string; mirror_mode: boolean },
+    url: string,
+  ): Entry {
     const secret = tenantJwtSecret(this.d.masterJwtSecret, row.id);
     const ctx =
       this.d.makeContext?.(url, secret) ??
@@ -142,6 +147,7 @@ export class TenantRegistry {
         id: row.id,
         slug: row.slug,
         name: row.name,
+        mirror: row.mirror_mode,
         ctx,
         app: createApp(ctx, {
           liveEvents: this.d.env.LIVE_EVENTS !== 'off',
