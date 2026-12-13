@@ -52,6 +52,13 @@ export interface Dashboard {
     costPaisa: number;
     marginPaisa: number;
   }[];
+  soldItems: {
+    name: string;
+    category: string;
+    qty: number;
+    orders: number;
+    revenuePaisa: number;
+  }[];
   slowItems: { name: string; qty: number; revenuePaisa: number }[];
   categories: { name: string; revenuePaisa: number }[];
   expensesByCategory: { category: string; totalPaisa: number }[];

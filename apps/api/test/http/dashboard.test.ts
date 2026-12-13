@@ -137,6 +137,14 @@ describe('GET /reports/dashboard', () => {
       expect.objectContaining({ type: 'TAKEAWAY', bills: 2, salesPaisa: 290000 }),
     ]);
     expect(r.body.topItems[0]).toMatchObject({ name: 'Tikka', qty: 3, revenuePaisa: 300000 });
+    // the "dishes sold" list: every dish, most plates first, with its category and how many orders had it
+    expect(r.body.soldItems[0]).toMatchObject({
+      name: 'Tikka',
+      qty: 3,
+      orders: 2,
+      revenuePaisa: 300000,
+    });
+    expect(typeof r.body.soldItems[0].category).toBe('string');
     expect(r.body.controls).toMatchObject({ discountBills: 1, discountPaisa: 10000 });
     expect(r.body.daily.at(-1)).toMatchObject({
       salesPaisa: 290000,

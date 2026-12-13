@@ -10,6 +10,7 @@ import { formatRs, ltr } from '../../lib/money';
 import { Bar, HourChart, KitchenHourChart, TrendChart } from './charts';
 import { Modal } from '../../components/Modal';
 import { SummaryShare } from '../reports/SummaryShare';
+import { SoldItems } from './SoldItems';
 import type { Dashboard } from './types';
 
 type Preset = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom';
@@ -592,6 +593,11 @@ function Body({ d, lang }: { d: Dashboard; lang: string }) {
       </nav>
 
       <Section id="sales" icon="chart" title={t('dash.secSales')} hint={t('dash.secSalesHint')}>
+        {/* which dishes sold and how many of each: the question the owner asks all day */}
+        <Card title={t('dash.soldTitle')} hint={t('dash.soldHint')}>
+          <SoldItems items={d.soldItems} />
+        </Card>
+
         {/* trend + hours */}
         <div className="grid gap-3 lg:grid-cols-5">
           {d.range.days > 1 && (
