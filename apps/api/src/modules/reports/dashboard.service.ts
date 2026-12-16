@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import type { AppContext } from '../../http/context';
 import { AppError } from '../../http/errors';
 import { listIngredients, listSuppliers } from '../inventory/inventory.service';
+import { groupSoldItems, soldRows } from './sold-items';
 
 /**
  * Owner dashboard: one read-only snapshot for a range of business dates.
@@ -300,17 +301,13 @@ export async function dashboard(ctx: AppContext, branchId: string, from: string,
        GROUP BY o.type ORDER BY 3 DESC`.execute(db),
     sql<{
       name: string;
-      category: string;
-      orders: number;
       qty: number;
       revenue: number;
       cost: number;
-    }>`SELECT MAX(oi.name_snapshot) AS name, MAX(COALESCE(c.name, 'Uncategorised')) AS category,
-         (count(DISTINCT oi.order_id) FILTER (WHERE oi.parent_order_item_id IS NULL))::int AS orders,
+    }>`SELECT MAX(oi.name_snapshot) AS name,
          COALESCE(SUM(oi.qty) FILTER (WHERE oi.parent_order_item_id IS NULL), 0)::float8 AS qty,
          ${big(sql`sum(oi.line_total_paisa)`)} AS revenue, ${big(sql`sum(oi.cost_paisa_snapshot)`)} AS cost
        FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN business_days d ON d.id = o.business_day_id
-       LEFT JOIN items i ON i.id = oi.item_id LEFT JOIN categories c ON c.id = i.category_id
        WHERE o.branch_id = ${branchId} AND o.status = 'SETTLED' AND oi.status <> 'VOID'
          AND d.business_date BETWEEN ${from} AND ${to}
        GROUP BY oi.item_id HAVING COALESCE(SUM(oi.qty) FILTER (WHERE oi.parent_order_item_id IS NULL), 0) > 0
@@ -443,6 +440,8 @@ export async function dashboard(ctx: AppContext, branchId: string, from: string,
   const sumMethods = methods.rows.reduce((s, m) => s + m.amount, 0);
   const lowStock = ingredients.filter((i) => i.isActive && i.needsReorder);
 
+  const soldItems = groupSoldItems(await soldRows(db, branchId, from, to));
+
   return {
     range: { from, to, days: n },
     previousRange: { from: prevFrom, to: prevTo },
@@ -467,16 +466,7 @@ export async function dashboard(ctx: AppContext, branchId: string, from: string,
       costPaisa: i.cost,
       marginPaisa: i.revenue - i.cost,
     })),
-    // every dish that sold in the range, most plates first (the "what sold and how many" list)
-    soldItems: [...items.rows]
-      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
-      .map((i) => ({
-        name: i.name,
-        category: i.category,
-        qty: i.qty,
-        orders: i.orders,
-        revenuePaisa: i.revenue,
-      })),
+    soldItems,
     slowItems: [...items.rows]
       .sort((a, b) => a.qty - b.qty)
       .slice(0, 5)

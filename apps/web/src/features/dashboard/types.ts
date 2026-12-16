@@ -53,11 +53,22 @@ export interface Dashboard {
     marginPaisa: number;
   }[];
   soldItems: {
+    id: string;
     name: string;
+    nameUr: string | null;
     category: string;
     qty: number;
+    dealQty: number;
     orders: number;
+    weightG: number;
     revenuePaisa: number;
+    sizes: {
+      variant: string | null;
+      variantUr: string | null;
+      weightG: number | null;
+      qty: number;
+      dealQty: number;
+    }[];
   }[];
   slowItems: { name: string; qty: number; revenuePaisa: number }[];
   categories: { name: string; revenuePaisa: number }[];

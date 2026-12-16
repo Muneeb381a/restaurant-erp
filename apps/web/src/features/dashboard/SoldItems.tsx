@@ -8,12 +8,13 @@ type Sold = Dashboard['soldItems'][number];
 const SHOW_FIRST = 12;
 const qtyText = (q: number): string => ltr(String(Math.round(q * 10) / 10));
 const rs = (paisa: number): string => ltr(formatRs(paisa));
+const kgText = (g: number): string => ltr(String(Math.round(g) / 1000));
 
 /** The medal colours for the first three places; everything after is a quiet number. */
 const MEDAL = [
   'bg-amber-400 text-amber-950',
   'bg-slate-300 text-slate-900',
-  'bg-orange-300 text-orange-950',
+  'bg-orange-500 text-white',
 ];
 
 /**
@@ -22,7 +23,20 @@ const MEDAL = [
  * Display only: all figures come from the server.
  */
 export function SoldItems({ items }: { items: Sold[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const urdu = i18n.language.startsWith('ur');
+  const dishName = (i: Sold): string => (urdu && i.nameUr) || i.name;
+  const sizeLabel = (z: Sold['sizes'][number]): string => {
+    const variant = (urdu && z.variantUr) || z.variant;
+    if (z.weightG === null) return variant ?? '';
+    const fraction = { 250: '¼', 500: '½', 750: '¾' }[z.weightG];
+    const weight = fraction
+      ? t('dash.kg', { n: fraction })
+      : z.weightG < 1000
+        ? t('dash.gram', { n: ltr(String(z.weightG)) })
+        : t('dash.kg', { n: kgText(z.weightG) });
+    return variant ? `${variant} · ${weight}` : weight;
+  };
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
@@ -39,7 +53,7 @@ export function SoldItems({ items }: { items: Sold[] }) {
   const shown = items.filter(
     (i) =>
       (category === null || i.category === category) &&
-      (needle === '' || i.name.toLowerCase().includes(needle)),
+      (needle === '' || `${i.name} ${i.nameUr ?? ''}`.toLowerCase().includes(needle)),
   );
   const max = Math.max(...shown.map((i) => i.qty), 1);
   const rows = all || needle !== '' ? shown : shown.slice(0, SHOW_FIRST);
@@ -60,7 +74,7 @@ export function SoldItems({ items }: { items: Sold[] }) {
         </div>
         <div className="panel col-span-2 space-y-1 p-3 sm:col-span-1">
           <div className="micro">{t('dash.best')}</div>
-          <div className="truncate text-lg font-semibold">{items[0]!.name}</div>
+          <div className="truncate text-lg font-semibold">{dishName(items[0]!)}</div>
           <div className="text-xs text-slate-600">
             {t('dash.soldN', { count: Math.round(items[0]!.qty * 10) / 10 })}
           </div>
@@ -115,9 +129,8 @@ export function SoldItems({ items }: { items: Sold[] }) {
         <ol className="divide-y divide-slate-100">
           {rows.map((i) => {
             const rank = shown.indexOf(i);
-            const share = totalPlates > 0 ? (i.qty / totalPlates) * 100 : 0;
             return (
-              <li key={`${i.category}/${i.name}`} className="flex items-center gap-3 py-2.5">
+              <li key={i.id} className="flex items-start gap-3 py-3">
                 <span
                   className={`flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
                     rank < 3 && category === null && needle === ''
@@ -129,14 +142,34 @@ export function SoldItems({ items }: { items: Sold[] }) {
                 </span>
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate font-medium">{i.name}</span>
+                    <span className="min-w-0 truncate text-base font-semibold">{dishName(i)}</span>
                     <span className="money shrink-0 text-xl font-bold leading-none">
                       {qtyText(i.qty)}
                       <span className="ms-1 text-xs font-medium text-slate-600">
                         {t('dash.platesUnit')}
                       </span>
+                      {i.weightG > 0 && (
+                        <span className="ms-2 text-sm font-semibold text-emerald-700">
+                          {t('dash.kg', { n: kgText(i.weightG) })}
+                        </span>
+                      )}
                     </span>
                   </div>
+                  {i.sizes.length > 0 && (
+                    <ul className="flex flex-wrap gap-2 py-1" aria-label={t('dash.sizes')}>
+                      {i.sizes.map((z) => (
+                        <li
+                          key={`${z.variant ?? ''}/${z.weightG ?? ''}`}
+                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 py-1 pe-1 ps-3"
+                        >
+                          <span className="text-sm font-medium">{sizeLabel(z)}</span>
+                          <span className="money min-w-9 rounded-md bg-slate-900 px-2 py-0.5 text-center text-base font-bold text-white">
+                            {qtyText(z.qty)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <div className="h-2 overflow-hidden rounded-full bg-slate-200">
                     <div
                       className="h-full rounded-full bg-emerald-500"
@@ -146,10 +179,9 @@ export function SoldItems({ items }: { items: Sold[] }) {
                   <div className="flex flex-wrap justify-between gap-x-3 text-xs text-slate-600">
                     <span>
                       {i.category} · {t('dash.inOrders', { count: i.orders })}
+                      {i.dealQty > 0 && ` · ${t('dash.inDeals', { n: qtyText(i.dealQty) })}`}
                     </span>
-                    <span className="money">
-                      {rs(i.revenuePaisa)} · {ltr(`${share.toFixed(share < 10 ? 1 : 0)}%`)}
-                    </span>
+                    <span className="money">{rs(i.revenuePaisa)}</span>
                   </div>
                 </div>
               </li>
