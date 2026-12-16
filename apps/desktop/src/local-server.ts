@@ -175,12 +175,13 @@ export class LocalServer {
     });
   }
 
-  /** Runs `local.mjs prepare`: migrations, and (given the first-run form) the branch and the owner. */
-  prepare(
-    form?: unknown,
-  ): Promise<{ ok: boolean; created?: boolean; hasBranch?: boolean; error?: string }> {
+  /** Runs one `local.mjs` command: JSON goes in on stdin, one line of JSON comes back. */
+  private command<T extends { ok: boolean; error?: string }>(
+    name: 'prepare' | 'backup' | 'restore',
+    input?: unknown,
+  ): Promise<T> {
     return new Promise((resolve) => {
-      const child = spawn(this.p.node, [join(this.serverDir, 'local.mjs'), 'prepare'], {
+      const child = spawn(this.p.node, [join(this.serverDir, 'local.mjs'), name], {
         cwd: this.serverDir,
         windowsHide: true,
         env: this.env(),
@@ -192,12 +193,51 @@ export class LocalServer {
       child.once('exit', () => {
         try {
           const line = out.trim().split('\n').filter(Boolean).pop() ?? '';
-          resolve(JSON.parse(line) as { ok: boolean });
+          resolve(JSON.parse(line) as T);
         } catch {
-          resolve({ ok: false, error: err.slice(-500) || 'The setup step gave no answer' });
+          resolve({ ok: false, error: err.slice(-500) || 'The step gave no answer' } as T);
         }
       });
-      child.stdin.end(form ? JSON.stringify(form) : '');
+      child.stdin.end(input ? JSON.stringify(input) : '');
+    });
+  }
+
+  /** Migrations, and (given the first-run form) the branch and the owner. */
+  prepare(
+    form?: unknown,
+  ): Promise<{ ok: boolean; created?: boolean; hasBranch?: boolean; error?: string }> {
+    return this.command('prepare', form);
+  }
+
+  /** The database must be running. The first folder gets the file, the others a copy. */
+  backup(
+    dirs: string[],
+    prefix?: string,
+  ): Promise<{ ok: boolean; file?: string; warnings?: string[]; error?: string }> {
+    return this.command('backup', { dirs, prefix });
+  }
+
+  /** `checkOnly` verifies the owner's password without touching the data. */
+  restore(input: {
+    file: string;
+    username: string;
+    password: string;
+    checkOnly?: boolean;
+  }): Promise<{ ok: boolean; error?: string }> {
+    return this.command('restore', input);
+  }
+
+  /** Stops the API and waits for it to be gone, leaving the database up (for a restore). */
+  stopApi(): Promise<void> {
+    const api = this.api;
+    if (!api) return Promise.resolve();
+    this.stopping = true;
+    return new Promise((resolve) => {
+      api.once('exit', () => {
+        this.stopping = false;
+        resolve();
+      });
+      api.kill();
     });
   }
 

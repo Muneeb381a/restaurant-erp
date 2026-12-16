@@ -1563,7 +1563,11 @@ export async function foodCostReport(ctx: AppContext, branchId: string, from: st
       'order_items.item_id as itemId',
       sql<string>`MAX(order_items.name_snapshot)`.as('name'),
       sql<number>`COALESCE(SUM(order_items.qty), 0)::float8`.as('qty'),
-      sql<number>`COALESCE(SUM(order_items.line_total_paisa), 0)::bigint`.as('revenue'),
+      // a deal's price is shared out to the dishes in it: the deal line itself would count it twice
+      sql<number>`COALESCE(SUM(order_items.line_total_paisa) FILTER (WHERE NOT EXISTS (
+        SELECT 1 FROM order_items k WHERE k.parent_order_item_id = order_items.id)), 0)::bigint`.as(
+        'revenue',
+      ),
       sql<number>`COALESCE(SUM(order_items.cost_paisa_snapshot), 0)::bigint`.as('cost'),
       sql<number>`COUNT(*) FILTER (WHERE order_items.cost_paisa_snapshot IS NULL AND order_items.parent_order_item_id IS NULL)::int`.as(
         'uncosted',

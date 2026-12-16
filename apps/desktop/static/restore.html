@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Restaurant POS</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          16px system-ui,
+          sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+      }
+      main {
+        background: #fff;
+        border-radius: 16px;
+        padding: 32px;
+        width: min(480px, 92vw);
+        box-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+      }
+      p {
+        color: #475569;
+        line-height: 1.5;
+      }
+      label {
+        display: block;
+        margin-top: 12px;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        font: inherit;
+        padding: 14px;
+        border: 1px solid #94a3b8;
+        border-radius: 10px;
+        margin-top: 4px;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        width: 100%;
+        padding: 14px;
+        border: 0;
+        border-radius: 10px;
+        background: #047857;
+        color: #fff;
+        cursor: pointer;
+        margin-top: 16px;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      button.plain {
+        background: transparent;
+        color: #047857;
+        text-decoration: underline;
+        margin-top: 8px;
+      }
+      .err {
+        color: #b91c1c;
+        min-height: 1.4em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Restore from a backup</h1>
+      <p>
+        The data on this computer is replaced with what is in the backup file. Today's data is saved
+        in the backup folder first.
+      </p>
+      <form id="f">
+        <button id="pick" type="button">Choose the backup file</button>
+        <p id="file"></p>
+        <div id="who">
+          <label for="u">Owner's login name</label>
+          <input id="u" autocomplete="off" />
+          <label for="p">Owner's password</label>
+          <input id="p" type="password" autocomplete="off" />
+        </div>
+        <p class="err" id="e" role="alert"></p>
+        <button id="b" type="submit" disabled>Restore this backup</button>
+      </form>
+      <button id="cancel" type="button" class="plain">Cancel</button>
+    </main>
+    <script>
+      const byId = (id) => document.getElementById(id);
+      let file = '';
+      byId('who').hidden = location.hash !== '#owner';
+      byId('cancel').addEventListener('click', () => window.till.restoreCancel());
+      byId('pick').addEventListener('click', async () => {
+        const chosen = await window.till.restorePick();
+        if (!chosen) return;
+        file = chosen;
+        byId('file').textContent = chosen;
+        byId('b').disabled = false;
+      });
+      byId('f').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        byId('b').disabled = true;
+        byId('b').textContent = 'Restoring, please wait...';
+        byId('e').textContent = '';
+        const r = await window.till.restore({
+          file,
+          username: byId('u').value.trim(),
+          password: byId('p').value,
+        });
+        if (!r.ok) {
+          byId('e').textContent = r.error || 'Something went wrong. Try again.';
+          byId('b').disabled = false;
+          byId('b').textContent = 'Restore this backup';
+        }
+      });
+    </script>
+  </body>
+</html>

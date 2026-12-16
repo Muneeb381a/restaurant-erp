@@ -1,4 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { backupTo, restoreFrom } from '../../src/db/backup';
+import { startDb } from '../db/harness';
 import { startApp, type TestApp } from './app-harness';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -111,7 +117,49 @@ describe('dashboard: what sold, size by size', () => {
     });
     // one variant, no weight: nothing to split
     expect(of('Naan')).toMatchObject({ qty: 4, sizes: [] });
+    // the other cards count the deal's money once too: by category through its pieces, best sellers as the deal
+    const total = (xs: Json[]) => xs.reduce((n, x) => n + x.revenuePaisa, 0);
+    expect(total(res.body.categories)).toBe(bill.subtotalPaisa);
+    expect(total(res.body.topItems)).toBe(bill.subtotalPaisa);
+    const cost = await api(owner).get(`/inventory/food-cost?from=${today}&to=${today}`);
+    expect(cost.status, JSON.stringify(cost.body)).toBe(200);
+    expect(cost.body.totals.revenuePaisa).toBe(bill.subtotalPaisa);
     // the list adds up to the billed lines, so nothing is counted twice
     expect(sold.reduce((n, s) => n + s.revenuePaisa, 0)).toBe(bill.subtotalPaisa);
   });
+
+  it('a backup of this trading day restores row for row into an empty database', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'erp-backup-day-'));
+    const fresh = await startDb(['core', 'phase2']);
+    const read = async (url: string) => {
+      const c = new pg.Client({ connectionString: url });
+      await c.connect();
+      const names = await c.query<{ n: string }>(
+        `SELECT table_name AS n FROM information_schema.tables WHERE table_schema = 'public'
+          AND table_type = 'BASE TABLE' AND table_name NOT LIKE 'pgmigrations%'
+          AND table_name NOT IN ('sessions', 'print_jobs') ORDER BY 1`,
+      );
+      const all: Record<string, string[]> = {};
+      for (const { n } of names.rows) {
+        const r = await c.query<{ r: string }>(
+          `SELECT to_jsonb(t)::text AS r FROM "${n}" t
+            ${n === 'audit_log' ? "WHERE action <> 'backup.restore'" : ''} ORDER BY 1`,
+        );
+        all[n] = r.rows.map((x) => x.r);
+      }
+      await c.end();
+      return all;
+    };
+    try {
+      const file = path.join(dir, 'day.erpbak');
+      await backupTo(t.tdb.url, file);
+      await restoreFrom(fresh.url, file);
+      const [before, after] = [await read(t.tdb.url), await read(fresh.url)];
+      expect(before['payments']!.length).toBeGreaterThan(0);
+      expect(after).toEqual(before);
+    } finally {
+      await fresh.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240_000);
 });

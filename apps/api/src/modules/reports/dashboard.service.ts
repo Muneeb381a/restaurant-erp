@@ -304,13 +304,15 @@ export async function dashboard(ctx: AppContext, branchId: string, from: string,
       qty: number;
       revenue: number;
       cost: number;
-    }>`SELECT MAX(oi.name_snapshot) AS name,
+    }>`SELECT MAX(oi.name_snapshot) FILTER (WHERE oi.parent_order_item_id IS NULL) AS name,
          COALESCE(SUM(oi.qty) FILTER (WHERE oi.parent_order_item_id IS NULL), 0)::float8 AS qty,
-         ${big(sql`sum(oi.line_total_paisa)`)} AS revenue, ${big(sql`sum(oi.cost_paisa_snapshot)`)} AS cost
-       FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN business_days d ON d.id = o.business_day_id
+         ${big(sql`sum(oi.line_total_paisa) FILTER (WHERE oi.parent_order_item_id IS NULL)`)} AS revenue,
+         ${big(sql`sum(oi.cost_paisa_snapshot)`)} AS cost
+       FROM order_items oi LEFT JOIN order_items p ON p.id = oi.parent_order_item_id
+       JOIN orders o ON o.id = oi.order_id JOIN business_days d ON d.id = o.business_day_id
        WHERE o.branch_id = ${branchId} AND o.status = 'SETTLED' AND oi.status <> 'VOID'
          AND d.business_date BETWEEN ${from} AND ${to}
-       GROUP BY oi.item_id HAVING COALESCE(SUM(oi.qty) FILTER (WHERE oi.parent_order_item_id IS NULL), 0) > 0
+       GROUP BY COALESCE(p.item_id, oi.item_id) HAVING COALESCE(SUM(oi.qty) FILTER (WHERE oi.parent_order_item_id IS NULL), 0) > 0
        ORDER BY 4 DESC`.execute(db),
     sql<{
       name: string;
@@ -319,6 +321,8 @@ export async function dashboard(ctx: AppContext, branchId: string, from: string,
        FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN business_days d ON d.id = o.business_day_id
        LEFT JOIN items i ON i.id = oi.item_id LEFT JOIN categories c ON c.id = i.category_id
        WHERE o.branch_id = ${branchId} AND o.status = 'SETTLED' AND oi.status <> 'VOID'
+         -- a deal's price is shared out to the dishes in it: count those shares, not the deal line too
+         AND NOT EXISTS (SELECT 1 FROM order_items k WHERE k.parent_order_item_id = oi.id)
          AND d.business_date BETWEEN ${from} AND ${to}
        GROUP BY 1 ORDER BY 2 DESC`.execute(db),
     sql<{

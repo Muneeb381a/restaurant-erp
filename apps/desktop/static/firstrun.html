@@ -63,6 +63,12 @@
       button:disabled {
         opacity: 0.6;
       }
+      button.plain {
+        background: transparent;
+        color: #047857;
+        text-decoration: underline;
+        margin-top: 8px;
+      }
       .err {
         color: #b91c1c;
         min-height: 1.4em;
@@ -95,8 +101,12 @@
         <p class="err" id="e" role="alert"></p>
         <button id="b" type="submit">Create restaurant</button>
       </form>
+      <button id="restore" type="button" class="plain">
+        I have a backup: bring my old data back
+      </button>
     </main>
     <script>
+      document.getElementById('restore').addEventListener('click', () => window.till.restorePage());
       document.getElementById('f').addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const b = document.getElementById('b');

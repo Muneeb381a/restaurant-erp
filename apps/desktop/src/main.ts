@@ -1,5 +1,14 @@
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  type IpcMainInvokeEvent,
+  Menu,
+  shell,
+} from 'electron';
 import { join } from 'node:path';
+import { Backups } from './backups';
 import { LocalServer } from './local-server';
 
 /**
@@ -13,8 +22,10 @@ let win: BrowserWindow | null = null;
 let server: LocalServer | null = null;
 let origin = '';
 let quitting = false;
+let backups: Backups | null = null;
+let ready = false; // the restaurant is set up and the database is up: there is something to back up
 
-function show(page: 'firstrun.html' | 'problem.html', hash = ''): void {
+function show(page: 'firstrun.html' | 'problem.html' | 'restore.html', hash = ''): void {
   if (!win) return;
   void win.loadFile(staticFile(page), hash ? { hash } : undefined);
 }
@@ -46,6 +57,8 @@ async function openTill(): Promise<void> {
   await server.startServer();
   origin = new URL(server.url).origin;
   await win.loadURL(server.url);
+  ready = true;
+  backups?.start();
 }
 
 function createWindow(): void {
@@ -114,6 +127,57 @@ ipcMain.on('retry', () => {
   void start();
 });
 
+/** Restore replaces the data, so only this program's own pages may ask for it, never a web page. */
+const ownPage = (e: IpcMainInvokeEvent): boolean => !!e.senderFrame?.url.startsWith('file:');
+
+function showRestore(): void {
+  if (server) show('restore.html', ready ? 'owner' : 'new');
+}
+
+ipcMain.on('restore:open', () => showRestore());
+ipcMain.on('restore:cancel', () => {
+  if (ready) void openTill();
+  else show('firstrun.html');
+});
+ipcMain.handle('restore:pick', async (e) => {
+  if (!ownPage(e) || !win) return null;
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Choose a backup',
+    defaultPath: backups?.dirs()[0],
+    filters: [{ name: 'Restaurant POS backup', extensions: ['erpbak'] }],
+    properties: ['openFile'],
+  });
+  return r.filePaths[0] ?? null;
+});
+ipcMain.handle('restore:run', async (e, input: unknown) => {
+  if (!ownPage(e) || !server || !backups) return { ok: false, error: 'Not available.' };
+  const f = input as Record<string, unknown> | null;
+  const text = (k: string): string => (typeof f?.[k] === 'string' ? (f[k] as string) : '');
+  const req = { file: text('file'), username: text('username'), password: text('password') };
+  if (!req.file) return { ok: false, error: 'Choose a backup file first.' };
+  const allowed = await server.restore({ ...req, checkOnly: true });
+  if (!allowed.ok) return allowed;
+  await backups.stop();
+  await server.stopApi();
+  // whatever happens next, today's data is saved first
+  if (ready) {
+    const saved = await server.backup(backups.dirs().slice(0, 1), 'before-restore');
+    if (!saved.ok) {
+      await openTill();
+      return { ok: false, error: `Today's data could not be saved first: ${saved.error ?? ''}` };
+    }
+  }
+  const done = await server.restore(req);
+  if (!done.ok) {
+    if (ready) await openTill();
+    return done;
+  }
+  const { hasBranch } = await server.startDatabase();
+  if (hasBranch) await openTill();
+  else show('firstrun.html');
+  return { ok: true };
+});
+
 function buildMenu(): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -124,6 +188,17 @@ function buildMenu(): void {
           { label: 'Full screen', accelerator: 'F11', role: 'togglefullscreen' },
           { type: 'separator' },
           { label: 'Quit', accelerator: 'CmdOrCtrl+Q', role: 'quit' },
+        ],
+      },
+      {
+        label: 'Backup',
+        submenu: [
+          { label: backups?.status() ?? 'No backup yet', enabled: false },
+          { label: 'Back up now', click: () => void backups?.now(true) },
+          { label: 'Choose USB / second folder…', click: () => void backups?.chooseFolder() },
+          { label: 'Open backup folder', click: () => void backups?.open() },
+          { type: 'separator' },
+          { label: 'Restore from a backup…', click: () => showRestore() },
         ],
       },
     ]),
@@ -140,6 +215,14 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   void app.whenReady().then(() => {
+    backups = new Backups({
+      settingsFile: join(app.getPath('userData'), 'backup.json'),
+      mainDir: () => join(app.getPath('documents'), 'Restaurant POS Backups'),
+      run: (dirs) =>
+        server && ready ? server.backup(dirs) : Promise.resolve({ ok: false, error: 'Not set up' }),
+      window: () => win,
+      changed: buildMenu,
+    });
     buildMenu();
     createWindow();
     app.on('activate', () => {
@@ -152,6 +235,8 @@ if (!app.requestSingleInstanceLock()) {
     if (quitting || !server) return;
     e.preventDefault();
     quitting = true;
-    void server.stop().finally(() => app.exit(0));
+    const s = server;
+    // one last backup of the day's sales, then close the database
+    void (backups?.last() ?? Promise.resolve()).finally(() => s.stop()).finally(() => app.exit(0));
   });
 }

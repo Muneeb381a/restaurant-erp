@@ -5,14 +5,22 @@
  *
  *   node scripts/desktop-smoke.mjs
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { _electron as electron } from '@playwright/test';
 
 const ud = mkdtempSync(path.join(tmpdir(), 'erp-desktop-smoke-'));
-const launch = () =>
-  electron.launch({ args: ['apps/desktop', `--user-data-dir=${ud}`], cwd: process.cwd() });
+// backups go to a throw-away folder too, and the question about a USB folder is answered in advance
+writeFileSync(path.join(ud, 'backup.json'), JSON.stringify({ askedForExtra: true }));
+const launch = async () => {
+  const app = await electron.launch({
+    args: ['apps/desktop', `--user-data-dir=${ud}`],
+    cwd: process.cwd(),
+  });
+  await app.evaluate(({ app }, dir) => app.setPath('documents', dir), path.join(ud, 'docs'));
+  return app;
+};
 const login = (page) =>
   page.evaluate(async () => {
     const r = await fetch('/api/v1/auth/login', {
@@ -60,6 +68,43 @@ try {
   page = await app.firstWindow();
   await page.waitForURL(/127\.0\.0\.1/, { timeout: 120_000 });
   must((await login(page)) === 200, 'second start: straight to the till, owner still signs in');
+  await app.close();
+
+  const dir = path.join(ud, 'docs', 'Restaurant POS Backups');
+  const backup = readdirSync(dir).find((f) => f.endsWith('.erpbak'));
+  must(!!backup, 'a backup file was written');
+
+  // restore it through the screen, as the owner would
+  app = await launch();
+  page = await app.firstWindow();
+  await page.waitForURL(/127\.0\.0\.1/, { timeout: 120_000 });
+  await app.evaluate(
+    ({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    },
+    path.join(dir, backup),
+  );
+  await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu()
+      .items.find((i) => i.label === 'Backup')
+      .submenu.items.find((i) => i.label.startsWith('Restore'))
+      .click(),
+  );
+  await page.waitForSelector('#pick');
+  await page.click('#pick');
+  await page.fill('#u', 'owner');
+  await page.fill('#p', 'wrong-password');
+  await page.click('#b');
+  await page.waitForFunction(() => document.getElementById('e').textContent.includes('not right'));
+  must(true, 'restore refuses a wrong owner password');
+  await page.fill('#p', 'Secret123!');
+  await page.click('#b');
+  await page.waitForURL(/127\.0\.0\.1/, { timeout: 180_000 });
+  must((await login(page)) === 200, 'restore: the till is back and the owner signs in');
+  must(
+    readdirSync(dir).some((f) => f.startsWith('before-restore')),
+    "restore: the day's data was saved first",
+  );
   await app.close();
 } finally {
   try {
