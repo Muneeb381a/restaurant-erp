@@ -9,3 +9,12 @@ allowBuilds:
   ssh2: false # optional native build; pure-JS fallback is fine
   protobufjs: false # postinstall only prints a notice
   '@embedded-postgres/windows-x64': true # the PostgreSQL server inside the desktop installer (ADR 0042)
+  # the installer is built on Windows only; elsewhere (Vercel is Linux) these are installed but must not run.
+  # Leaving one out fails `pnpm install` with ERR_PNPM_IGNORED_BUILDS.
+  '@embedded-postgres/darwin-arm64': false
+  '@embedded-postgres/darwin-x64': false
+  '@embedded-postgres/linux-arm64': false
+  '@embedded-postgres/linux-arm': false
+  '@embedded-postgres/linux-ia32': false
+  '@embedded-postgres/linux-ppc64': false
+  '@embedded-postgres/linux-x64': false
