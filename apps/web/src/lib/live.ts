@@ -11,16 +11,47 @@ export const useLive = create<{ connected: boolean; polling: boolean }>(() => ({
   polling: false,
 }));
 
-export const pollMs = (fast: number, slow = 30_000): number => {
+/**
+ * How often a screen asks the server again. With the live stream up it is only a safety net. Without one (the
+ * cloud) every open screen is a steady stream of requests, so a screen nobody is touching asks much less often
+ * (see `idleAfterMs`), except a board that is meant to be watched without touching it (`attended: false`, the kitchen).
+ */
+export const pollMs = (fast: number, slow = 30_000, attended = true): number => {
   const s = useLive.getState();
   if (s.connected) return slow;
   if (isDown()) return Math.max(fast, 10_000); // no server to ask: do not hammer it
   // no live stream on this server (serverless): refresh at a calmer pace than the offline retry
-  return s.polling ? Math.max(fast, POLLING_MIN_MS) : fast;
+  if (!s.polling) return fast;
+  const calm = Math.max(fast, POLLING_MIN_MS);
+  return attended && isIdle() ? Math.max(calm, IDLE_POLL_MS) : calm;
 };
 
 /** Fastest refresh when the server has no live stream: every screen asks the server this often. */
-const POLLING_MIN_MS = 8_000;
+const POLLING_MIN_MS = 15_000;
+/** Nobody has touched the screen for this long. */
+export const idleAfterMs = 3 * 60_000;
+/** What an untouched screen asks at, when there is no live stream. */
+const IDLE_POLL_MS = 60_000;
+
+let lastTouch = Date.now();
+export const isIdle = (now = Date.now()): boolean => now - lastTouch > idleAfterMs;
+export const touch = (now = Date.now()): void => {
+  lastTouch = now;
+};
+
+/**
+ * Counts a tap, key or scroll as "someone is here". The first one after an idle spell refreshes everything on screen
+ * at once, so a screen that was asking slowly is up to date the moment it is used again.
+ */
+export function watchActivity(qc: QueryClient): void {
+  const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+  const onTouch = (): void => {
+    const wasIdle = isIdle();
+    touch();
+    if (wasIdle) void qc.invalidateQueries();
+  };
+  for (const e of events) window.addEventListener(e, onTouch, { passive: true });
+}
 
 /** Which cached queries a change in each topic makes stale. */
 const KEYS: Record<string, string[]> = {

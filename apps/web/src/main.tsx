@@ -10,6 +10,7 @@ import { TenantGate } from './features/landing/TenantGate';
 import { ApiError } from './lib/api';
 import { reloadOnce } from './components/ErrorBoundary';
 import { registerOffline } from './lib/online';
+import { watchActivity } from './lib/live';
 import { hydrateCache, persistCache } from './lib/persist';
 import { mode, routerBasename } from './lib/tenant';
 
@@ -37,6 +38,7 @@ const queryClient = new QueryClient({
   },
 });
 
+watchActivity(queryClient);
 hydrateCache(queryClient);
 persistCache(queryClient);
 

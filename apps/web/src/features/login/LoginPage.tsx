@@ -19,6 +19,7 @@ function useServerUp(): boolean | null {
   useEffect(() => {
     let alive = true;
     const ping = async (): Promise<void> => {
+      if (document.visibilityState === 'hidden') return; // nobody is looking at the answer
       try {
         const r = await fetch(healthPath(), { cache: 'no-store' });
         if (alive) setUp(r.ok);
@@ -27,7 +28,7 @@ function useServerUp(): boolean | null {
       }
     };
     void ping();
-    const id = setInterval(() => void ping(), 10_000);
+    const id = setInterval(() => void ping(), 30_000);
     return () => {
       alive = false;
       clearInterval(id);

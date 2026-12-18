@@ -53,7 +53,7 @@ export const useKitchenBoard = (station?: string, enabled = true) =>
     queryFn: () =>
       api<Board>(`/kitchen/board${station ? `?station=${encodeURIComponent(station)}` : ''}`),
     enabled,
-    refetchInterval: () => pollMs(5_000),
+    refetchInterval: () => pollMs(5_000, 30_000, false), // a board nobody touches must stay current
   });
 
 const COLUMNS: { status: Exclude<KotStatus, 'DONE'>; accent: string; dot: string }[] = [

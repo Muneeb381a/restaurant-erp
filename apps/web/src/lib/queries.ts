@@ -18,7 +18,7 @@ import type {
   Shift,
 } from './types';
 
-/** Polling interval until the WebSocket events of M3b-2 replace it. */
+/** How often to ask while the live stream is not connected (and the server may be near). */
 const LIVE_MS = 3000;
 
 export const useMe = () =>
@@ -28,14 +28,15 @@ export const useDay = () =>
   useQuery({
     queryKey: ['day'],
     queryFn: async () => (await api<{ day: BusinessDay | null }>('/business-days/current')).day,
-    refetchInterval: 15_000,
+    // changes a few times a day, and an action on this device refreshes it at once
+    refetchInterval: () => pollMs(30_000, 60_000),
   });
 
 export const useShift = () =>
   useQuery({
     queryKey: ['shift'],
     queryFn: async () => (await api<{ shift: Shift | null }>('/shifts/current')).shift,
-    refetchInterval: 15_000,
+    refetchInterval: () => pollMs(30_000, 60_000),
   });
 
 export const useFloor = () =>
@@ -87,7 +88,7 @@ export const useMenu = (priceList: string | undefined) =>
     queryFn: () => api<Menu>(`/menu?priceList=${encodeURIComponent(priceList ?? 'DINE_IN')}`),
     enabled: !!priceList,
     staleTime: 0, // the copy on the device shows at once; a fresh one (a 304 when unchanged) follows
-    refetchInterval: 30_000,
+    refetchInterval: () => pollMs(30_000, 60_000),
   });
 
 export function can(me: Me | undefined, permission: string): boolean {
